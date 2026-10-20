@@ -1276,10 +1276,10 @@ describe('Crash recovery on startup', () => {
   it('re-queues progress after a dead worker without increasing attempt', () => {
     const projectPath = path.join(tmpDir, 'repo');
     createTestProject(projectPath);
-    execFileSync('git', ['checkout', '-b', 'agenthub/progress']);
+    execFileSync('git', ['checkout', '-b', 'agenthub/progress'], { cwd: projectPath });
     fs.writeFileSync(path.join(projectPath, 'progress.txt'), 'progress');
-    execFileSync('git', ['add', '.']);
-    execFileSync('git', ['commit', '-m', 'progress'], { env: { ...process.env, GIT_AUTHOR_NAME: 'test', GIT_AUTHOR_EMAIL: 'test@test.com', GIT_COMMITTER_NAME: 'test', GIT_COMMITTER_EMAIL: 'test@test.com' } });
+    execFileSync('git', ['add', '.'], { cwd: projectPath });
+    execFileSync('git', ['commit', '-m', 'progress'], { cwd: projectPath, env: { ...process.env, GIT_AUTHOR_NAME: 'test', GIT_AUTHOR_EMAIL: 'test@test.com', GIT_COMMITTER_NAME: 'test', GIT_COMMITTER_EMAIL: 'test@test.com' } });
     taskRepo.insert({ id: 'test-project/progress', projectId: 'test-project', slug: 'progress', title: 'Progress', status: 'running', branch: 'agenthub/progress', worktreePath: projectPath });
     runRepo.insert({ id: 'run-progress', taskId: 'test-project/progress', engine: 'agy', model: 'gemini-3.8-flash-medium', profileName: 'p1', pid: 999999 });
     db.prepare("UPDATE runs SET startedAt = datetime('now', '-1 minute') WHERE id = 'run-progress'").run();

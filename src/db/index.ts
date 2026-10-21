@@ -539,6 +539,94 @@ export const MIGRATIONS: string[] = [
   UPDATE tasks SET waitReason = waitReason_old;
   ALTER TABLE tasks DROP COLUMN waitReason_old;
   `,
+  // Migration 43: Claude quota observations per profile (keep claude_quota for legacy clients).
+  `
+  CREATE TABLE IF NOT EXISTS claude_quota_profiles (
+    profileName TEXT PRIMARY KEY,
+    status TEXT,
+    resetsAt INTEGER,
+    rateLimitType TEXT,
+    isUsingOverage INTEGER NOT NULL DEFAULT 0,
+    observedAt TEXT NOT NULL
+  );
+  `,
+  // Migration 44: GitHub Actions CI runs and annotations
+  `
+  CREATE TABLE IF NOT EXISTS ci_runs (
+    projectId TEXT NOT NULL,
+    runId INTEGER NOT NULL,
+    workflow TEXT NOT NULL,
+    sha TEXT NOT NULL,
+    status TEXT NOT NULL,
+    conclusion TEXT,
+    jobs TEXT NOT NULL DEFAULT '[]',
+    completedAt TEXT,
+    url TEXT,
+    createdAt TEXT NOT NULL DEFAULT (datetime('now')),
+    PRIMARY KEY (projectId, runId),
+    FOREIGN KEY (projectId) REFERENCES projects(id) ON DELETE CASCADE
+  );
+  CREATE INDEX IF NOT EXISTS idx_ci_runs_project ON ci_runs(projectId, completedAt);
+  `,
+  // Migration 45: durable chat permission rules
+  `
+  CREATE TABLE IF NOT EXISTS permission_rules (
+    id TEXT PRIMARY KEY,
+    scope TEXT NOT NULL CHECK(scope IN ('session','project','global')),
+    sessionId TEXT,
+    projectId TEXT,
+    toolName TEXT NOT NULL,
+    pattern TEXT NOT NULL,
+    createdAt TEXT NOT NULL DEFAULT (datetime('now')),
+    createdBy TEXT NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS idx_permission_rules_lookup
+    ON permission_rules(scope, sessionId, projectId, toolName, pattern);
+  `,
+  // Migration 46: assistant sessions and durable user directives for the brain.
+  // chat_sessions had a CHECK on kind, so rebuild it while preserving every column.
+  `
+  PRAGMA foreign_keys = OFF;
+  CREATE TABLE chat_sessions_new (
+    id TEXT PRIMARY KEY,
+    projectId TEXT,
+    claudeSessionId TEXT,
+    title TEXT,
+    mode TEXT NOT NULL DEFAULT 'safe' CHECK(mode IN ('safe','full')),
+    busy INTEGER NOT NULL DEFAULT 0,
+    createdAt TEXT NOT NULL DEFAULT (datetime('now')),
+    updatedAt TEXT NOT NULL DEFAULT (datetime('now')),
+    model TEXT NOT NULL DEFAULT '',
+    state TEXT NOT NULL DEFAULT 'idle' CHECK(state IN ('idle','running','waiting_permission','waiting_limit','error')),
+    profileName TEXT,
+    pinned INTEGER NOT NULL DEFAULT 0,
+    archived INTEGER NOT NULL DEFAULT 0,
+    lastMessageAt TEXT,
+    inputTokens INTEGER NOT NULL DEFAULT 0,
+    outputTokens INTEGER NOT NULL DEFAULT 0,
+    contextTokens INTEGER NOT NULL DEFAULT 0,
+    waitingLimitResetAt INTEGER,
+    kind TEXT NOT NULL DEFAULT 'chat' CHECK(kind IN ('chat','brain','assistant')),
+    FOREIGN KEY (projectId) REFERENCES projects(id)
+  );
+  INSERT INTO chat_sessions_new
+    (id,projectId,claudeSessionId,title,mode,busy,createdAt,updatedAt,model,state,profileName,pinned,archived,lastMessageAt,inputTokens,outputTokens,contextTokens,waitingLimitResetAt,kind)
+    SELECT id,projectId,claudeSessionId,title,mode,busy,createdAt,updatedAt,model,state,profileName,pinned,archived,lastMessageAt,inputTokens,outputTokens,contextTokens,waitingLimitResetAt,kind
+    FROM chat_sessions;
+  DROP TABLE chat_sessions;
+  ALTER TABLE chat_sessions_new RENAME TO chat_sessions;
+  PRAGMA foreign_keys = ON;
+  CREATE TABLE IF NOT EXISTS brain_directives (
+    id TEXT PRIMARY KEY,
+    projectId TEXT,
+    text TEXT NOT NULL,
+    createdAt TEXT NOT NULL DEFAULT (datetime('now')),
+    createdBy TEXT NOT NULL,
+    active INTEGER NOT NULL DEFAULT 1,
+    FOREIGN KEY (projectId) REFERENCES projects(id) ON DELETE CASCADE
+  );
+  CREATE INDEX IF NOT EXISTS idx_brain_directives_project_active ON brain_directives(projectId, active, createdAt);
+  `,
 ];
 
 export function openDatabase(dbPath: string): Database.Database {
@@ -557,7 +645,8 @@ export function openDatabase(dbPath: string): Database.Database {
     }
   })();
 
-  const currentVersion = versionRow ? parseInt(versionRow.value, 10) : -1;
+  let currentVersion = versionRow ? parseInt(versionRow.value, 10) : -1;
+  currentVersion = repairForkAvatarMigration(db, currentVersion);
 
   for (let i = currentVersion + 1; i < MIGRATIONS.length; i++) {
     db.exec(MIGRATIONS[i]);
@@ -565,8 +654,32 @@ export function openDatabase(dbPath: string): Database.Database {
       String(i),
     );
   }
+  ensureProfileAvatarColumn(db);
 
   return db;
+}
+
+function hasColumn(db: Database.Database, table: string, column: string): boolean {
+  return (db.prepare('SELECT name FROM pragma_table_info(?)').all(table) as Array<{ name: string }>)
+    .some((row) => row.name === column);
+}
+
+/**
+ * Bản fork từng dùng migration 41 cho profiles.avatarUrl, trùng số với migration 41 của upstream
+ * (projects.settings). DB đã chạy bản fork có schema_version = 41 nhưng thiếu cột của upstream:
+ * lùi về 40 để migration 41 thật được chạy. Cột avatarUrl do ensureProfileAvatarColumn lo.
+ */
+function repairForkAvatarMigration(db: Database.Database, currentVersion: number): number {
+  if (currentVersion !== 41 || hasColumn(db, 'projects', 'settings') || !hasColumn(db, 'profiles', 'avatarUrl')) {
+    return currentVersion;
+  }
+  db.prepare("INSERT OR REPLACE INTO meta (key, value) VALUES ('schema_version', ?)").run('40');
+  return 40;
+}
+
+/** Cột avatarUrl nằm ngoài danh sách MIGRATIONS để không giành số migration với upstream. */
+function ensureProfileAvatarColumn(db: Database.Database): void {
+  if (!hasColumn(db, 'profiles', 'avatarUrl')) db.exec('ALTER TABLE profiles ADD COLUMN avatarUrl TEXT');
 }
 
 // Repository helpers
@@ -617,6 +730,7 @@ export interface ProfileRow {
   notes?: string | null;
   priority?: number;
   accountType?: 'personal' | 'team' | 'api';
+  avatarUrl?: string | null;
   deletedAt?: string | null;
 }
 
@@ -790,8 +904,8 @@ export class ProfileRepo {
   upsert(row: Omit<ProfileRow, 'createdAt'>): void {
     this.db
       .prepare(
-        `INSERT INTO profiles (name, engine, kind, home, email, enabled, authState, authMessage, verifyUrl, label, notes, priority, deletedAt, accountType)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        `INSERT INTO profiles (name, engine, kind, home, email, enabled, authState, authMessage, verifyUrl, label, notes, priority, deletedAt, accountType, avatarUrl)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(name) DO UPDATE SET
            engine=excluded.engine,
            kind=excluded.kind,
@@ -804,6 +918,7 @@ export class ProfileRepo {
            notes=COALESCE(excluded.notes, profiles.notes),
            priority=COALESCE(excluded.priority, profiles.priority),
            accountType=COALESCE(excluded.accountType, profiles.accountType),
+           avatarUrl=COALESCE(excluded.avatarUrl, profiles.avatarUrl),
            deletedAt=COALESCE(excluded.deletedAt, profiles.deletedAt)`,
       )
       .run(
@@ -821,7 +936,12 @@ export class ProfileRepo {
         row.priority ?? 0,
         row.deletedAt ?? null,
         row.accountType ?? 'personal',
+        row.avatarUrl ?? null,
       );
+  }
+
+  updateAvatarUrl(name: string, avatarUrl: string | null): void {
+    this.db.prepare('UPDATE profiles SET avatarUrl = ? WHERE name = ?').run(avatarUrl, name);
   }
 
   update(
@@ -915,14 +1035,19 @@ export class QuotaMarkRepo {
     return this.db.prepare('SELECT * FROM quota_marks').all() as QuotaMarkRow[];
   }
 
-  getActive(): QuotaMarkRow[] {
-    const now = Math.floor(Date.now() / 1000);
+  getActive(nowSeconds?: number): QuotaMarkRow[] {
+    const now = nowSeconds !== undefined ? nowSeconds : Math.floor(Date.now() / 1000);
     return this.db
       .prepare('SELECT * FROM quota_marks WHERE until > ?')
       .all(now) as QuotaMarkRow[];
   }
 
-  mark(profileName: string, family: string, until: number, reason?: string): void {
+  mark(profileName: string, family: string, until: number, reason?: string): boolean {
+    const now = Math.floor(Date.now() / 1000);
+    const previous = this.db
+      .prepare('SELECT until FROM quota_marks WHERE profileName = ? AND family = ?')
+      .get(profileName, family) as { until: number } | undefined;
+    const shouldEmit = !previous || previous.until <= now || until - previous.until > 10 * 60;
     this.db
       .prepare(
         `INSERT INTO quota_marks (profileName, family, until, reason)
@@ -930,6 +1055,7 @@ export class QuotaMarkRepo {
          ON CONFLICT(profileName, family) DO UPDATE SET until=excluded.until, reason=excluded.reason`,
       )
       .run(profileName, family, until, reason || null);
+    return shouldEmit;
   }
 
   clear(profileName: string, family: string): void {
@@ -1347,7 +1473,7 @@ export interface ChatSessionRow {
   contextTokens: number;
   createdAt: string;
   updatedAt: string;
-  kind: 'chat' | 'brain';
+  kind: 'chat' | 'brain' | 'assistant';
 }
 
 export interface ChatRetryRow {
@@ -1435,7 +1561,7 @@ export class ChatSessionRepo {
     inputTokens?: number;
     outputTokens?: number;
     contextTokens?: number;
-    kind?: 'chat' | 'brain';
+    kind?: 'chat' | 'brain' | 'assistant';
   }): void {
     this.db
       .prepare(
@@ -1462,14 +1588,14 @@ export class ChatSessionRepo {
       );
   }
 
-  getByKind(kind: 'chat' | 'brain', projectId?: string | null): ChatSessionRow | undefined {
+  getByKind(kind: 'chat' | 'brain' | 'assistant', projectId?: string | null): ChatSessionRow | undefined {
     if (projectId === undefined) {
       return this.db.prepare('SELECT * FROM chat_sessions WHERE kind = ? ORDER BY createdAt LIMIT 1').get(kind) as ChatSessionRow | undefined;
     }
     return this.db.prepare('SELECT * FROM chat_sessions WHERE kind = ? AND projectId IS ? ORDER BY createdAt LIMIT 1').get(kind, projectId) as ChatSessionRow | undefined;
   }
 
-  updateKind(id: string, kind: 'chat' | 'brain'): void {
+  updateKind(id: string, kind: 'chat' | 'brain' | 'assistant'): void {
     this.db.prepare("UPDATE chat_sessions SET kind = ?, updatedAt = datetime('now') WHERE id = ?").run(kind, id);
   }
 
@@ -1569,6 +1695,44 @@ export class ChatSessionRepo {
   delete(id: string): void {
     this.db.prepare('DELETE FROM chat_messages WHERE sessionId = ?').run(id);
     this.db.prepare('DELETE FROM chat_sessions WHERE id = ?').run(id);
+  }
+}
+
+export interface BrainDirectiveRow {
+  id: string;
+  projectId: string | null;
+  text: string;
+  createdAt: string;
+  createdBy: string;
+  active: number;
+}
+
+export class BrainDirectiveRepo {
+  constructor(private db: Database.Database) {}
+
+  add(row: { id: string; projectId?: string | null; text: string; createdBy: string }): BrainDirectiveRow {
+    this.db.prepare('INSERT INTO brain_directives (id, projectId, text, createdBy, active) VALUES (?, ?, ?, ?, 1)')
+      .run(row.id, row.projectId || null, row.text, row.createdBy);
+    return this.get(row.id)!;
+  }
+
+  list(projectId?: string | null, includeGlobal = true): BrainDirectiveRow[] {
+    if (projectId == null) {
+      return this.db.prepare('SELECT * FROM brain_directives WHERE active = 1 AND projectId IS NULL ORDER BY createdAt, id').all() as BrainDirectiveRow[];
+    }
+    return this.db.prepare(
+      `SELECT * FROM brain_directives
+       WHERE active = 1 AND (projectId = ? OR (projectId IS NULL AND ? = 1))
+       ORDER BY createdAt, id`,
+    ).all(projectId, includeGlobal ? 1 : 0) as BrainDirectiveRow[];
+  }
+
+  get(id: string): BrainDirectiveRow | undefined {
+    return this.db.prepare('SELECT * FROM brain_directives WHERE id = ?').get(id) as BrainDirectiveRow | undefined;
+  }
+
+  remove(id: string): boolean {
+    return this.db.prepare('UPDATE brain_directives SET active = 0 WHERE id = ? AND active = 1').run(id).changes > 0;
   }
 }
 
@@ -1685,6 +1849,10 @@ export class ChatPermissionRepo {
       : this.db.prepare("SELECT * FROM chat_permissions WHERE status = 'pending' ORDER BY createdAt").all()) as ChatPermissionRow[];
   }
 
+  listAlways(sessionId: string, toolName: string): ChatPermissionRow[] {
+    return this.db.prepare("SELECT * FROM chat_permissions WHERE sessionId = ? AND toolName = ? AND status = 'allow_always'").all(sessionId, toolName) as ChatPermissionRow[];
+  }
+
   expirePending(message = 'AgentHub khởi động lại'): number {
     const result = this.db.prepare("UPDATE chat_permissions SET status = 'deny', message = ?, resolvedAt = datetime('now') WHERE status = 'pending'").run(message);
     return result.changes;
@@ -1699,6 +1867,46 @@ export class ChatPermissionRepo {
     this.db.prepare("UPDATE chat_permissions SET status = ?, message = ?, reason = ?, resolvedAt = datetime('now') WHERE id = ? AND status = 'pending'")
       .run(status, message, reason || null, id);
     return this.get(id);
+  }
+}
+
+export interface PermissionRuleRow {
+  id: string;
+  scope: 'session' | 'project' | 'global';
+  sessionId: string | null;
+  projectId: string | null;
+  toolName: string;
+  pattern: string;
+  createdAt: string;
+  createdBy: string;
+}
+
+export class PermissionRuleRepo {
+  constructor(private db: Database.Database) {}
+
+  list(options?: { sessionId?: string; projectId?: string; toolName?: string }): PermissionRuleRow[] {
+    const scopes: string[] = [];
+    const values: unknown[] = [];
+    if (options?.sessionId) { scopes.push('(scope = \'session\' AND sessionId = ?)'); values.push(options.sessionId); }
+    if (options?.projectId) { scopes.push('(scope = \'project\' AND projectId = ?)'); values.push(options.projectId); }
+    if (options?.sessionId || options?.projectId) scopes.push("scope = 'global'");
+    if (options?.toolName) values.push(options.toolName);
+    const where = scopes.length ? ` WHERE (${scopes.join(' OR ')})${options?.toolName ? ' AND toolName = ?' : ''}` : options?.toolName ? ' WHERE toolName = ?' : '';
+    return this.db.prepare(`SELECT * FROM permission_rules${where} ORDER BY createdAt, id`).all(...values) as PermissionRuleRow[];
+  }
+
+  listAll(): PermissionRuleRow[] {
+    return this.db.prepare('SELECT * FROM permission_rules ORDER BY createdAt, id').all() as PermissionRuleRow[];
+  }
+
+  insert(row: Omit<PermissionRuleRow, 'createdAt'>): PermissionRuleRow {
+    this.db.prepare('INSERT INTO permission_rules (id, scope, sessionId, projectId, toolName, pattern, createdBy) VALUES (?, ?, ?, ?, ?, ?, ?)')
+      .run(row.id, row.scope, row.sessionId, row.projectId, row.toolName, row.pattern, row.createdBy);
+    return this.db.prepare('SELECT * FROM permission_rules WHERE id = ?').get(row.id) as PermissionRuleRow;
+  }
+
+  delete(id: string): boolean {
+    return this.db.prepare('DELETE FROM permission_rules WHERE id = ?').run(id).changes > 0;
   }
 }
 
@@ -2007,4 +2215,98 @@ export class TaskNoteRepo {
   }
 }
 
+export interface CiRunRow {
+  projectId: string;
+  runId: number;
+  workflow: string;
+  sha: string;
+  status: string;
+  conclusion: string | null;
+  jobs: string; // JSON
+  completedAt: string | null;
+  url?: string | null;
+  createdAt?: string;
+}
+
+export class CiRepo {
+  constructor(private db: Database.Database) {}
+
+  insert(row: {
+    projectId: string;
+    runId: number;
+    workflow: string;
+    sha: string;
+    status: string;
+    conclusion: string | null;
+    jobs: string;
+    completedAt: string | null;
+    url?: string | null;
+  }): CiRunRow {
+    this.db
+      .prepare(
+        `INSERT OR REPLACE INTO ci_runs (projectId, runId, workflow, sha, status, conclusion, jobs, completedAt, url)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(
+        row.projectId,
+        row.runId,
+        row.workflow,
+        row.sha,
+        row.status,
+        row.conclusion,
+        row.jobs,
+        row.completedAt,
+        row.url ?? null,
+      );
+    return this.get(row.projectId, row.runId)!;
+  }
+
+  get(projectId: string, runId: number): CiRunRow | undefined {
+    return this.db
+      .prepare('SELECT * FROM ci_runs WHERE projectId = ? AND runId = ?')
+      .get(projectId, runId) as CiRunRow | undefined;
+  }
+
+  listActiveProjects(): string[] {
+    return (
+      this.db
+        .prepare("SELECT DISTINCT projectId FROM ci_runs WHERE completedAt IS NULL AND status != 'completed'")
+        .all() as Array<{ projectId: string }>
+    ).map((row) => row.projectId);
+  }
+
+  getLatest(projectId: string): CiRunRow | undefined {
+    return this.db
+      .prepare(
+        'SELECT * FROM ci_runs WHERE projectId = ? ORDER BY runId DESC LIMIT 1',
+      )
+      .get(projectId) as CiRunRow | undefined;
+  }
+
+  listByProject(projectId: string, limit = 20): CiRunRow[] {
+    return this.db
+      .prepare(
+        'SELECT * FROM ci_runs WHERE projectId = ? ORDER BY runId DESC LIMIT ?',
+      )
+      .all(projectId, limit) as CiRunRow[];
+  }
+
+  getLatestForAllProjects(): Map<string, CiRunRow> {
+    const rows = this.db
+      .prepare(
+        `SELECT c.* FROM ci_runs c
+         INNER JOIN (
+           SELECT projectId, MAX(runId) AS maxRunId
+           FROM ci_runs
+           GROUP BY projectId
+         ) latest ON c.projectId = latest.projectId AND c.runId = latest.maxRunId`,
+      )
+      .all() as CiRunRow[];
+    const map = new Map<string, CiRunRow>();
+    for (const row of rows) {
+      map.set(row.projectId, row);
+    }
+    return map;
+  }
+}
 

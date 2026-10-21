@@ -1,8 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate } from 'react-router-dom';
-import { getStatus, getProfiles, getClaudeQuota, getClaudeFailover, clearClaudeFailover, getOrphans, reapOrphans, pauseTask, resumeTask, getBrain } from '../api/client';
-import { getChatSessions, createChatSession, sendChatMessage } from '../api/chat';
+import { getStatus, getProfiles, getClaudeQuota, getClaudeFailover, clearClaudeFailover, getOrphans, reapOrphans, pauseTask, resumeTask, getBrain, getProjects } from '../api/client';
+import { getChatSessions, createChatSession, sendChatMessage, retryChatLimitNow } from '../api/chat';
 import { subscribeToEvents } from '../api/sse';
 import { EventItem } from '../types/api';
 import { parseApiTime, formatTimeAgo } from '../lib/time';
@@ -19,6 +19,9 @@ import {
   HardDrive,
   Play,
   Pause,
+  ExternalLink,
+  CheckCircle2,
+  AlertCircle,
 } from 'lucide-react';
 import { BrainCard } from '../components/BrainCard';
 import { ReviewQueue } from '../components/ReviewQueue';
@@ -91,6 +94,7 @@ export const DashboardPage: React.FC = () => {
   const { data: claudeFailover } = useQuery({ queryKey: ['claude-failover'], queryFn: getClaudeFailover, refetchInterval: 5000 });
   const failoverMutation = useMutation({ mutationFn: clearClaudeFailover });
   const { data: orphans = [], refetch: refetchOrphans } = useQuery({ queryKey: ['system-orphans'], queryFn: getOrphans, refetchInterval: 30_000 });
+  const { data: projects = [] } = useQuery({ queryKey: ['projects'], queryFn: getProjects, refetchInterval: 30_000 });
 
   const queryClient = useQueryClient();
   const pauseMutation = useMutation({
@@ -275,14 +279,84 @@ export const DashboardPage: React.FC = () => {
       )}
 
       {/* Brain Card */}
-      {status.brain && <BrainCard brain={status.brain} quota={claudeQuota} />}
+      {status.brain && <BrainCard brain={status.brain} quota={claudeQuota} onRetryLimit={() => retryChatLimitNow('brain')} />}
       {brainOverview?.brains && <div data-testid="project-brains" className="rounded-xl border border-[var(--border-default)] bg-[var(--bg-surface)] p-5 space-y-3">
         <h2 className="text-base font-semibold">{t('dashboard.brains')}</h2>
         {brainOverview.brains.map((brain: ProjectBrain) => <div key={brain.projectId || 'system'} className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--t-border)] pt-3 first:border-0 first:pt-0" data-testid={`brain-row-${brain.projectId || 'system'}`}>
-          <div><div className="font-medium text-sm">{brain.projectName}</div><div className="text-xs text-[var(--text-secondary)]">{t('dashboard.brainMode')}: {t(`dashboard.brainMode_${brain.mode}`)} · Quyền: {brain.permissions} · {t(`dashboard.brainState${brain.state}`)}{brain.queued ? ` · ${t('dashboard.brainQueued')}` : ''}</div></div>
+          <div><div className="font-medium text-sm">{brain.projectName}</div><div className="text-xs text-[var(--text-secondary)]">{t('dashboard.brainMode')}: {t(`dashboard.brainMode_${brain.mode}`)} · Quyền: {brain.permissions} · {t(`dashboard.brainState${brain.state}`)}{brain.queued ? ` · ${t('dashboard.brainQueued')}` : ''}</div>{brain.directives?.length ? <div className="mt-1 text-xs text-[var(--text-secondary)]">📌 {brain.directives.map((directive) => directive.text).join(' · ')}</div> : null}</div>
           <div className="flex items-center gap-3 text-xs"><span>{t('dashboard.brainTokens')}: {brain.tokensToday.toLocaleString()}</span><Link to={`/chat/${encodeURIComponent(brain.sessionId)}`} className="text-[var(--t-accent)] hover:underline">{t('dashboard.openBrainChat')}</Link></div>
         </div>)}
+        {brainOverview.assistants?.map((assistant) => <div key={`assistant-${assistant.projectId || 'system'}`} className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--t-border)] pt-3" data-testid={`assistant-row-${assistant.projectId || 'system'}`}>
+          <div><div className="font-medium text-sm">{t('dashboard.assistant')} · {assistant.projectName}</div><div className="text-xs text-[var(--text-secondary)]">{assistant.busy ? t('dashboard.assistantWorking') : t('dashboard.assistantReady')}</div></div>
+          <Link to={`/chat/${encodeURIComponent(assistant.sessionId)}`} className="text-xs text-[var(--t-accent)] hover:underline">{t('dashboard.openAssistantChat')}</Link>
+        </div>)}
       </div>}
+
+      {/* CI Card */}
+      <div data-testid="dashboard-ci" className="rounded-xl border border-[var(--border-default)] bg-[var(--bg-surface)] p-5 space-y-3">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <Activity className="w-5 h-5 text-[var(--t-accent)]" />
+            <h2 className="text-base font-semibold">{t('dashboard.ciCardTitle')}</h2>
+          </div>
+          <span className="text-xs text-[var(--text-secondary)]">{t('dashboard.ciCardSubtitle')}</span>
+        </div>
+        {projects.length === 0 ? (
+          <p className="text-xs text-[var(--text-secondary)]">{t('dashboard.ciCardNoData')}</p>
+        ) : (
+          <div className="space-y-2">
+            {projects.map((proj) => {
+              const ci = proj.ciStatus;
+              return (
+                <div
+                  key={proj.id}
+                  data-testid={`dashboard-ci-${proj.id}`}
+                  className="flex items-center justify-between border-t border-[var(--t-border)] pt-2.5 first:border-0 first:pt-0 text-xs"
+                >
+                  <div className="flex items-center gap-2">
+                    <span className="font-semibold text-sm">{proj.name}</span>
+                    <span className="font-mono text-[var(--text-secondary)]">({proj.id})</span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    {!ci ? (
+                      <span className="text-[var(--text-secondary)] italic">{t('projects.ciNoRun')}</span>
+                    ) : ci.status !== 'completed' ? (
+                      <span className="inline-flex items-center gap-1 text-[var(--t-warn)] font-medium">
+                        <Clock className="w-3.5 h-3.5 animate-spin" />
+                        <span>{t('dashboard.ciRunning')}</span>
+                        {ci.sha && <span className="font-mono">({ci.sha.slice(0, 7)})</span>}
+                      </span>
+                    ) : ci.conclusion === 'success' ? (
+                      <span className="inline-flex items-center gap-1 text-[var(--t-ok)] font-medium">
+                        <CheckCircle2 className="w-3.5 h-3.5" />
+                        <span>{t('dashboard.ciPassed')}</span>
+                        {ci.sha && <span className="font-mono">({ci.sha.slice(0, 7)})</span>}
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-1 text-[var(--t-crit)] font-medium">
+                        <AlertCircle className="w-3.5 h-3.5" />
+                        <span>{t('dashboard.ciFailed')}</span>
+                        {ci.sha && <span className="font-mono">({ci.sha.slice(0, 7)})</span>}
+                      </span>
+                    )}
+                    {ci?.url && (
+                      <a
+                        href={ci.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-[var(--t-accent)] hover:underline ml-2"
+                        title={t('projects.ciViewRun')}
+                      >
+                        <ExternalLink className="w-3.5 h-3.5" />
+                      </a>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
 
       {/* Metric Cards */}
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4">
@@ -515,7 +589,7 @@ export const DashboardPage: React.FC = () => {
       </div>
       {claudeQuota && <div className="rounded-xl border border-[var(--border-default)] bg-[var(--bg-surface)] p-4 flex items-center justify-between">
         <span className="font-semibold text-sm">{t('extra.claudeQuota')}</span>
-        <span className="text-sm">{claudeQuota.status || t('extra.unknown')}{claudeQuota.resetsAt && ` · ${new Date(claudeQuota.resetsAt * 1000).toLocaleTimeString()}`}</span>
+        <span className="text-sm">{claudeQuota.profiles?.length ? claudeQuota.profiles.map((p) => `${p.profileName}: ${p.status || t('extra.unknown')} (${p.source}, ${new Date(p.observedAt).toLocaleTimeString()})`).join(' · ') : `${claudeQuota.status || t('extra.unknown')}${claudeQuota.resetsAt ? ` · ${new Date(claudeQuota.resetsAt * 1000).toLocaleTimeString()}` : ''}`}</span>
       </div>}
       {claudeFailover && <div data-testid="claude-failover" className={`rounded-xl border p-4 ${claudeFailover.active ? 'border-[var(--t-warn)] bg-[color-mix(in_srgb,var(--t-warn)_10%,transparent)]' : 'border-[var(--border-default)] bg-[var(--bg-surface)]'}`}>
         <div className="flex items-center justify-between gap-4">

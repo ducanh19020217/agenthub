@@ -36,6 +36,16 @@ describe('Profile import from ~/.agy-homes', () => {
     profileService = new ProfileService(config, profileRepo, quotaMarkRepo);
   });
 
+  it('reports quota transitions only for a new mark or a reset extension over ten minutes', () => {
+    const now = Math.floor(Date.now() / 1000);
+    profileRepo.upsert({ name: 'profile', engine: 'agy', kind: 'isolated', home: null, email: null, enabled: 1 });
+    expect(quotaMarkRepo.mark('profile', 'claude', now + 3600)).toBe(true);
+    for (let i = 1; i < 20; i += 1) {
+      expect(quotaMarkRepo.mark('profile', 'claude', now + 3600 + i * 30)).toBe(false);
+    }
+    expect(quotaMarkRepo.mark('profile', 'claude', now + 3600 + 21 * 60)).toBe(true);
+  });
+
   it('reads Claude oauthAccount metadata and login state without accepting legacy files', () => {
     const home = path.join(config.hubHome, 'claude-homes', 'alice');
     fs.mkdirSync(home, { recursive: true });
@@ -125,6 +135,18 @@ describe('Profile import from ~/.agy-homes', () => {
     expect(g1.email).toBe('g1@example.com');
     const g2 = profileRepo.get('g2')!;
     expect(g2.email).toBe('g2@example.com');
+  });
+
+  it('keeps a deleted keyring profile deleted on the next start and never touches its home', () => {
+    profileRepo.upsert({ name: 'chinh', engine: 'agy', kind: 'keyring', home: tmpDir, email: null, enabled: 1 });
+    fs.writeFileSync(path.join(tmpDir, 'keep.txt'), 'x');
+
+    profileService.deleteProfile('chinh', true);
+    profileService.registerAll();
+
+    expect(profileRepo.get('chinh')?.deletedAt).toBeTruthy();
+    expect(profileRepo.getAll().filter((p) => p.kind === 'keyring')).toEqual([]);
+    expect(fs.existsSync(path.join(tmpDir, 'keep.txt'))).toBe(true);
   });
 
   it('does not create the default keyring profile when agy is unavailable', () => {
@@ -260,6 +282,20 @@ https://accounts.google.com/signin/continue?sarp=1&
       const result = parseAuthState(output, true);
       expect(result.authState).toBe('ok');
       expect(result.verifyUrl).toBeNull();
+    });
+
+    it('không coi hồ sơ keyring là logged in nếu chưa có email và authState là not_logged_in hoặc null', () => {
+      const p1 = { name: 'chinh', engine: 'agy' as const, kind: 'keyring' as const, home: tmpDir, email: null, enabled: 1, authState: 'not_logged_in' as const };
+      expect(isProfileLoggedIn(p1)).toBe(false);
+
+      const p2 = { name: 'chinh', engine: 'agy' as const, kind: 'keyring' as const, home: tmpDir, email: null, enabled: 1, authState: null };
+      expect(isProfileLoggedIn(p2)).toBe(false);
+
+      const p3 = { name: 'chinh', engine: 'agy' as const, kind: 'keyring' as const, home: tmpDir, email: 'chinh@example.com', enabled: 1, authState: null };
+      expect(isProfileLoggedIn(p3)).toBe(true);
+
+      const p4 = { name: 'chinh', engine: 'agy' as const, kind: 'keyring' as const, home: tmpDir, email: null, enabled: 1, authState: 'ok' as const };
+      expect(isProfileLoggedIn(p4)).toBe(true);
     });
   });
 });

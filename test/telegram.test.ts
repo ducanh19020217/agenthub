@@ -1178,7 +1178,7 @@ describe('Telegram Bot Remote Control (c-telegram-bot)', () => {
     });
   });
 
-  describe('9. /newtask command (wizard and quick format)', () => {
+  describe('9. /newtask_detail command (wizard and quick format)', () => {
     const CHAT_ID = 555;
     let bot: TelegramBotService;
 
@@ -1194,14 +1194,14 @@ describe('Telegram Bot Remote Control (c-telegram-bot)', () => {
     });
 
     it('completes full step-by-step wizard to create a queued task', async () => {
-      // 1. Send /newtask
+      // 1. Send /newtask_detail
       await bot.handleUpdate({
         update_id: 1,
         message: {
           message_id: 1,
           date: 123456,
           chat: { id: CHAT_ID, type: 'private' },
-          text: '/newtask',
+          text: '/newtask_detail',
         },
       });
 
@@ -1336,7 +1336,7 @@ describe('Telegram Bot Remote Control (c-telegram-bot)', () => {
           message_id: 20,
           date: 123456,
           chat: { id: CHAT_ID, type: 'private' },
-          text: '/newtask proj-shop Đăng xuất tài khoản | Xoá session cookie khi user bấm logout',
+          text: '/newtask_detail proj-shop Đăng xuất tài khoản | Xoá session cookie khi user bấm logout',
         },
       });
 
@@ -1372,7 +1372,7 @@ describe('Telegram Bot Remote Control (c-telegram-bot)', () => {
           message_id: 30,
           date: 123456,
           chat: { id: CHAT_ID, type: 'private' },
-          text: '/newtask',
+          text: '/newtask_detail',
         },
       });
 
@@ -1399,6 +1399,286 @@ describe('Telegram Bot Remote Control (c-telegram-bot)', () => {
 
       const calls = recordedCalls.filter((c) => c.url.includes('/sendMessage'));
       expect(calls[calls.length - 1].body?.text).toContain('Đã hủy thao tác.');
+    });
+
+    it('starts wizard when clicking Nhập chi tiết button from /newtask prompt', async () => {
+      await bot.handleUpdate({
+        update_id: 35,
+        message: {
+          message_id: 35,
+          date: 123456,
+          chat: { id: CHAT_ID, type: 'private' },
+          text: '/newtask',
+        },
+      });
+
+      let calls = recordedCalls.filter((c) => c.url.includes('/sendMessage'));
+      expect(calls[calls.length - 1].body?.text).toContain('Vui lòng nhập <b>mô tả công việc</b>');
+
+      // Click button "Nhập chi tiết"
+      await bot.handleUpdate({
+        update_id: 36,
+        callback_query: {
+          id: 'cb-detail',
+          from: { id: CHAT_ID },
+          message: { message_id: 35, chat: { id: CHAT_ID } },
+          data: 'newtask:detail',
+        },
+      });
+
+      calls = recordedCalls.filter((c) => c.url.includes('/sendMessage'));
+      expect(calls[calls.length - 1].body?.text).toContain('Chọn project cho task mới');
+    });
+  });
+
+  describe('9b. /newtask simple command (one-sentence description)', () => {
+    const CHAT_ID = 777;
+    let bot: TelegramBotService;
+
+    beforeEach(() => {
+      ctx.projectRepo.insert({
+        id: 'proj-shop',
+        name: 'E-Commerce Shop',
+        path: tmpDir,
+        defaultBranch: 'main',
+        maxParallel: 2,
+      });
+      ctx.chatService.setClaudeBinOverride(fakeClaudeBin);
+    });
+
+    it('routes single description to brain session with instructions when brain.mode != off', async () => {
+      config.brain.mode = 'suggest';
+      bot = createTestBotService({ allowedChatIds: [CHAT_ID], chatService: ctx.chatService });
+
+      await bot.handleUpdate({
+        update_id: 101,
+        message: {
+          message_id: 101,
+          date: 123456,
+          chat: { id: CHAT_ID, type: 'private' },
+          text: '/newtask Tích hợp cổng thanh toán MoMo',
+        },
+      });
+
+      const brainMessages = ctx.chatMessageRepo.getBySession('brain', 10);
+      const userMsg = brainMessages.find((m) => m.content.includes('Tích hợp cổng thanh toán MoMo'));
+      expect(userMsg).toBeDefined();
+      expect(userMsg?.content).toContain('docs/BRAIN-PLAYBOOK.md');
+      expect(userMsg?.content).toContain('tiêu đề ngắn, slug');
+      expect(userMsg?.content).toContain('Codex');
+      expect(userMsg?.content).toContain('Gemini');
+      expect(userMsg?.content).toContain('planning.*');
+      expect(userMsg?.content).toContain('Trả lời ngắn');
+
+      await vi.waitFor(() => expect(ctx.chatSessionRepo.get('brain')?.busy).toBe(0), { timeout: 10_000 });
+      ctx.chatService.stop();
+    });
+
+    it('routes single description to telegram:<chatId> session when brain.mode == off', async () => {
+      config.brain.mode = 'off';
+      bot = createTestBotService({ allowedChatIds: [CHAT_ID], chatService: ctx.chatService });
+
+      await bot.handleUpdate({
+        update_id: 102,
+        message: {
+          message_id: 102,
+          date: 123456,
+          chat: { id: CHAT_ID, type: 'private' },
+          text: '/newtask Sửa giao diện trang chi tiết sản phẩm',
+        },
+      });
+
+      const telegramMessages = ctx.chatMessageRepo.getBySession(`telegram:${CHAT_ID}`, 10);
+      const userMsg = telegramMessages.find((m) => m.content.includes('Sửa giao diện trang chi tiết sản phẩm'));
+      expect(userMsg).toBeDefined();
+      expect(userMsg?.content).toContain('docs/BRAIN-PLAYBOOK.md');
+      expect(userMsg?.content).toContain('proj-shop');
+
+      await vi.waitFor(() => expect(ctx.chatSessionRepo.get(`telegram:${CHAT_ID}`)?.busy).toBe(0), { timeout: 10_000 });
+      ctx.chatService.stop();
+    });
+
+    it('prompts for description when /newtask is sent without args, then accepts description in next message', async () => {
+      config.brain.mode = 'suggest';
+      bot = createTestBotService({ allowedChatIds: [CHAT_ID], chatService: ctx.chatService });
+
+      // Step 1: Send /newtask
+      await bot.handleUpdate({
+        update_id: 103,
+        message: {
+          message_id: 103,
+          date: 123456,
+          chat: { id: CHAT_ID, type: 'private' },
+          text: '/newtask',
+        },
+      });
+
+      const calls = recordedCalls.filter((c) => c.url.includes('/sendMessage'));
+      expect(calls[calls.length - 1].body?.text).toContain('Vui lòng nhập <b>mô tả công việc</b>');
+
+      // Step 2: Send description in next message
+      await bot.handleUpdate({
+        update_id: 104,
+        message: {
+          message_id: 104,
+          date: 123457,
+          chat: { id: CHAT_ID, type: 'private' },
+          text: 'Tối ưu hóa tốc độ tải trang chủ',
+        },
+      });
+
+      const brainMessages = ctx.chatMessageRepo.getBySession('brain', 10);
+      const userMsg = brainMessages.find((m) => m.content.includes('Tối ưu hóa tốc độ tải trang chủ'));
+      expect(userMsg).toBeDefined();
+      expect(userMsg?.content).toContain('docs/BRAIN-PLAYBOOK.md');
+
+      await vi.waitFor(() => expect(ctx.chatSessionRepo.get('brain')?.busy).toBe(0), { timeout: 10_000 });
+      ctx.chatService.stop();
+    });
+
+    it('asks for project with buttons when multiple projects exist and description is ambiguous', async () => {
+      config.brain.mode = 'suggest';
+      ctx.projectRepo.insert({
+        id: 'proj-blog',
+        name: 'Company Blog',
+        path: tmpDir,
+        defaultBranch: 'main',
+        maxParallel: 2,
+      });
+      bot = createTestBotService({ allowedChatIds: [CHAT_ID], chatService: ctx.chatService });
+
+      // Description does not mention shop or blog
+      await bot.handleUpdate({
+        update_id: 105,
+        message: {
+          message_id: 105,
+          date: 123456,
+          chat: { id: CHAT_ID, type: 'private' },
+          text: '/newtask Sửa lỗi hiển thị phông chữ',
+        },
+      });
+
+      const calls = recordedCalls.filter((c) => c.url.includes('/sendMessage'));
+      expect(calls[calls.length - 1].body?.text).toContain('Chọn project cho task');
+      const keyboard = calls[calls.length - 1].body?.reply_markup as { inline_keyboard: InlineKeyboardButton[][] };
+      const buttonCallbacks = keyboard.inline_keyboard.flat().map((b) => b.callback_data);
+      expect(buttonCallbacks).toContain('newtask:simple_proj:proj-shop');
+      expect(buttonCallbacks).toContain('newtask:simple_proj:proj-blog');
+
+      // User selects proj-blog
+      await bot.handleUpdate({
+        update_id: 106,
+        callback_query: {
+          id: 'cb-sel-blog',
+          from: { id: CHAT_ID },
+          message: { message_id: 105, chat: { id: CHAT_ID } },
+          data: 'newtask:simple_proj:proj-blog',
+        },
+      });
+
+      const brainMessages = ctx.chatMessageRepo.getBySession('brain', 10);
+      const userMsg = brainMessages.find((m) => m.content.includes('Sửa lỗi hiển thị phông chữ'));
+      expect(userMsg).toBeDefined();
+      expect(userMsg?.content).toContain('proj-blog');
+
+      await vi.waitFor(() => expect(ctx.chatSessionRepo.get('brain')?.busy).toBe(0), { timeout: 10_000 });
+      ctx.chatService.stop();
+    });
+
+    it('does not ask for project when project is clearly mentioned in description', async () => {
+      config.brain.mode = 'suggest';
+      ctx.projectRepo.insert({
+        id: 'proj-blog',
+        name: 'Company Blog',
+        path: tmpDir,
+        defaultBranch: 'main',
+        maxParallel: 2,
+      });
+      bot = createTestBotService({ allowedChatIds: [CHAT_ID], chatService: ctx.chatService });
+
+      await bot.handleUpdate({
+        update_id: 107,
+        message: {
+          message_id: 107,
+          date: 123456,
+          chat: { id: CHAT_ID, type: 'private' },
+          text: '/newtask Cập nhật tính năng bình luận cho proj-blog',
+        },
+      });
+
+      // Directly routed to Claude without asking project
+      const brainMessages = ctx.chatMessageRepo.getBySession('brain', 10);
+      const userMsg = brainMessages.find((m) => m.content.includes('Cập nhật tính năng bình luận cho proj-blog'));
+      expect(userMsg).toBeDefined();
+      expect(userMsg?.content).toContain('proj-blog');
+
+      await vi.waitFor(() => expect(ctx.chatSessionRepo.get('brain')?.busy).toBe(0), { timeout: 10_000 });
+      ctx.chatService.stop();
+    });
+
+    it('falls back to draft task when Claude is unavailable (no chatService)', async () => {
+      // Create bot without chatService
+      bot = createTestBotService({ allowedChatIds: [CHAT_ID] });
+
+      const longDesc = 'Sửa lỗi rò rỉ bộ nhớ trong socket connection khi client disconnect đột ngột mà không đóng handshake';
+      await bot.handleUpdate({
+        update_id: 108,
+        message: {
+          message_id: 108,
+          date: 123456,
+          chat: { id: CHAT_ID, type: 'private' },
+          text: `/newtask ${longDesc}`,
+        },
+      });
+
+      const calls = recordedCalls.filter((c) => c.url.includes('/sendMessage'));
+      expect(calls[calls.length - 1].body?.text).toContain('Đã lưu nháp, Claude sẽ hoàn thiện khi có quota');
+
+      // Check task in DB
+      const expectedTitle = longDesc.slice(0, 60);
+      const allTasks = ctx.taskRepo.getByProject('proj-shop');
+      const fallbackTask = allTasks.find((t) => t.body === longDesc);
+      expect(fallbackTask).toBeDefined();
+      expect(fallbackTask?.status).toBe('draft');
+      expect(fallbackTask?.title).toBe(expectedTitle);
+      expect(fallbackTask?.title.length).toBeLessThanOrEqual(60);
+    });
+
+    it('falls back to draft task when chatService emits chat.error', async () => {
+      config.brain.mode = 'suggest';
+      bot = createTestBotService({ allowedChatIds: [CHAT_ID], chatService: ctx.chatService });
+
+      const desc = 'Tạo màn hình cài đặt tài khoản người dùng';
+      await bot.handleUpdate({
+        update_id: 109,
+        message: {
+          message_id: 109,
+          date: 123456,
+          chat: { id: CHAT_ID, type: 'private' },
+          text: `/newtask ${desc}`,
+        },
+      });
+
+      // Simulate chat.error from Claude (e.g. rate limit / quota exhaustion)
+      bot.handleEvent('chat.error', undefined, {
+        sessionId: 'brain',
+        message: 'Claude đã chạm giới hạn sử dụng (429)',
+      });
+
+      // Check that fallback task is created
+      const allTasks = ctx.taskRepo.getByProject('proj-shop');
+      const fallbackTask = allTasks.find((t) => t.body === desc);
+      expect(fallbackTask).toBeDefined();
+      expect(fallbackTask?.status).toBe('draft');
+      expect(fallbackTask?.title).toBe(desc.slice(0, 60));
+
+      const editCalls = recordedCalls.filter((c) => c.url.includes('/editMessageText'));
+      const sendCalls = recordedCalls.filter((c) => c.url.includes('/sendMessage'));
+      const allTexts = [...editCalls, ...sendCalls].map((c) => c.body?.text || '');
+      expect(allTexts.some((txt) => txt.includes('Đã lưu nháp, Claude sẽ hoàn thiện khi có quota'))).toBe(true);
+
+      await vi.waitFor(() => expect(ctx.chatSessionRepo.get('brain')?.busy).toBe(0), { timeout: 10_000 });
+      ctx.chatService.stop();
     });
   });
 

@@ -139,7 +139,9 @@ export type PendingChatState =
       slug: string;
       modelChain?: string[];
       modelDisplay: string;
-    };
+    }
+  | { action: 'newtask_simple_input' }
+  | { action: 'newtask_simple_project'; description: string };
 
 interface SendQueueItem {
   chatId: number;
@@ -190,7 +192,8 @@ export const TELEGRAM_BOT_COMMANDS: Array<{ command: string; description: string
   { command: 'status', description: 'Tình hình hub: task, worker, quota' },
   { command: 'tasks', description: 'Danh sách task (lọc: /tasks running)' },
   { command: 'task', description: 'Chi tiết một task: /task <id>' },
-  { command: 'newtask', description: 'Tạo task mới (hỏi từng bước)' },
+  { command: 'newtask', description: 'Giao việc nhanh bằng một câu mô tả' },
+  { command: 'newtask_detail', description: 'Tạo task chi tiết từng bước' },
   { command: 'plan', description: 'Lên kế hoạch: /plan <project> <mục tiêu>' },
   { command: 'drafts', description: 'Task/đợt nháp chờ giao' },
   { command: 'approve', description: 'Duyệt & merge: /approve <id>' },
@@ -246,6 +249,7 @@ export class TelegramBotService {
   // Bound handler for EventBus
   private boundEventHandler: ((type: string, taskId?: string, payload?: unknown) => void) | null = null;
   private chatReplies = new Map<string, ChatReplyState>();
+  private pendingNewtasks = new Map<string, { chatId: number; projectId: string; description: string; messageId?: number }>();
   private chatSessions = new Map<number, string>();
 
   constructor(opts: TelegramServiceOptions) {
@@ -368,7 +372,6 @@ export class TelegramBotService {
     if (!this.boundEventHandler) {
       this.boundEventHandler = (type: string, taskId?: string, payload?: unknown) => {
         this.handleEvent(type, taskId, payload);
-        this.handleChatEvent(type, taskId, payload);
       };
       this.eventBus.on('*', this.boundEventHandler);
     }
@@ -641,11 +644,23 @@ export class TelegramBotService {
         return;
       }
 
+      if (pendingState.action === 'newtask_simple_input') {
+        const desc = rawText.trim();
+        this.chatStates.delete(chatId);
+        if (!desc) {
+          await this.sendMessage(chatId, 'Mô tả không được để trống.');
+          return;
+        }
+        await this.handleSimpleNewTask(chatId, desc);
+        return;
+      }
+
       if (
         pendingState.action === 'newtask_project' ||
         pendingState.action === 'newtask_level' ||
         pendingState.action === 'newtask_model' ||
-        pendingState.action === 'newtask_confirm'
+        pendingState.action === 'newtask_confirm' ||
+        pendingState.action === 'newtask_simple_project'
       ) {
         await this.sendMessage(chatId, 'Vui lòng chọn tùy chọn bằng các nút bấm bên trên, hoặc gửi /cancel để huỷ.');
         return;
@@ -714,6 +729,10 @@ export class TelegramBotService {
 
       case '/newtask':
         await this.handleNewTaskCommand(chatId, argStr);
+        break;
+
+      case '/newtask_detail':
+        await this.handleNewTaskDetailCommand(chatId, argStr);
         break;
 
       case '/plan':
@@ -843,6 +862,28 @@ export class TelegramBotService {
     const data = (payload && typeof payload === 'object' ? payload : {}) as Record<string, unknown>;
     const sessionId = typeof data.sessionId === 'string' ? data.sessionId : taskId;
     if (!sessionId) return;
+
+    const pendingNewtask = this.pendingNewtasks.get(sessionId);
+    if (type === 'chat.error' && pendingNewtask) {
+      this.pendingNewtasks.delete(sessionId);
+      const reply = this.chatReplies.get(sessionId);
+      if (reply) {
+        if (reply.editTimer) clearTimeout(reply.editTimer);
+        this.chatReplies.delete(sessionId);
+      }
+      void this.createFallbackDraftTask(
+        pendingNewtask.chatId,
+        pendingNewtask.projectId,
+        pendingNewtask.description,
+        reply?.messageId,
+      );
+      return;
+    }
+
+    if (type === 'chat.done') {
+      this.pendingNewtasks.delete(sessionId);
+    }
+
     const reply = this.chatReplies.get(sessionId);
     if (!reply) return;
     if (type === 'chat.delta' && typeof data.text === 'string') {
@@ -1101,6 +1142,27 @@ export class TelegramBotService {
           this.chatStates.delete(chatId);
           await this.answerCallbackQuery(query.id, 'Đã huỷ thao tác.');
           await this.sendMessage(chatId, 'Đã hủy thao tác tạo task.');
+          return;
+        }
+
+        if (action === 'detail') {
+          this.chatStates.delete(chatId);
+          await this.answerCallbackQuery(query.id);
+          await this.startNewTaskWizard(chatId);
+          return;
+        }
+
+        if (action === 'simple_proj') {
+          const projectId = taskIdOrParam;
+          const state = this.chatStates.get(chatId);
+          if (!state || state.action !== 'newtask_simple_project') {
+            await this.answerCallbackQuery(query.id, 'Thao tác đã hết hạn.');
+            return;
+          }
+          const description = state.description;
+          this.chatStates.delete(chatId);
+          await this.answerCallbackQuery(query.id, `Đã chọn ${projectId}`);
+          await this.executeSimpleNewTaskWithClaude(chatId, projectId, description);
           return;
         }
 
@@ -1436,7 +1498,209 @@ export class TelegramBotService {
     await this.sendMessage(chatId, text, buttons.length > 0 ? { inline_keyboard: buttons } : undefined);
   }
 
+  private detectProjectFromDescription(
+    description: string,
+    projects: ReturnType<ProjectRepo['getAll']>,
+  ): ReturnType<ProjectRepo['getAll']>[number] | null {
+    if (projects.length === 1) return projects[0];
+    if (projects.length === 0) return null;
+
+    const trimmed = description.trim();
+    const matched: typeof projects = [];
+
+    const escapeRx = (str: string) => str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+    for (const p of projects) {
+      const pId = p.id;
+      // Match ID bounded by non-alphanumeric/dash/underscore chars or string boundaries
+      const idPattern = new RegExp(`(^|[^a-zA-Z0-9_-])${escapeRx(pId)}([^a-zA-Z0-9_-]|$)`, 'i');
+      const idMatched = idPattern.test(trimmed);
+
+      // Match name (if at least 2 chars) bounded by non-word chars
+      const pName = p.name ? p.name.trim() : '';
+      let nameMatched = false;
+      if (pName.length >= 2) {
+        const namePattern = new RegExp(`(^|[^a-zA-Z0-9\u00C0-\u024F\u1E00-\u1EFF_-])${escapeRx(pName)}([^a-zA-Z0-9\u00C0-\u024F\u1E00-\u1EFF_-]|$)`, 'i');
+        nameMatched = namePattern.test(trimmed);
+      }
+
+      if (idMatched || nameMatched) {
+        matched.push(p);
+      }
+    }
+
+    if (matched.length === 1) {
+      return matched[0];
+    }
+
+    if (matched.length > 1) {
+      const exactIdMatches = matched.filter((p) => {
+        const idPattern = new RegExp(`(^|[^a-zA-Z0-9_-])${escapeRx(p.id)}([^a-zA-Z0-9_-]|$)`, 'i');
+        return idPattern.test(trimmed);
+      });
+      if (exactIdMatches.length === 1) {
+        return exactIdMatches[0];
+      }
+    }
+
+    return null;
+  }
+
+  private async createFallbackDraftTask(
+    chatId: number,
+    projectId: string,
+    description: string,
+    messageId?: number,
+  ): Promise<void> {
+    const title = description.trim().slice(0, 60) || 'Task mới';
+    const slug = generateTaskSlug(title, projectId, this.taskRepo);
+    let taskText = '';
+    try {
+      const task = this.service.createTask({
+        project: projectId,
+        slug,
+        title,
+        body: description,
+        level: 'easy',
+        start: false,
+      });
+      taskText = `💾 Đã lưu nháp, Claude sẽ hoàn thiện khi có quota.\n• Task: <code>${task.id}</code> (<b>${this.escapeHtml(task.title)}</b>)`;
+    } catch (err: unknown) {
+      const errMsg = err instanceof Error ? err.message : String(err);
+      taskText = `💾 Đã lưu nháp, Claude sẽ hoàn thiện khi có quota. (Lỗi lưu: ${this.escapeHtml(errMsg)})`;
+    }
+
+    if (messageId !== undefined) {
+      try {
+        await this.editMessage(chatId, messageId, taskText);
+        return;
+      } catch {
+        // Fall back to sending new message if edit fails
+      }
+    }
+    await this.sendMessage(chatId, taskText);
+  }
+
+  private async executeSimpleNewTaskWithClaude(
+    chatId: number,
+    projectId: string,
+    description: string,
+  ): Promise<void> {
+    const targetSessionId = (this.config.brain?.mode && this.config.brain.mode !== 'off')
+      ? 'brain'
+      : (this.chatSessions.get(chatId) || `telegram:${chatId}`);
+
+    if (!this.chatSessions.has(chatId)) {
+      this.chatSessions.set(chatId, targetSessionId);
+    }
+
+    if (!this.chatService) {
+      await this.createFallbackDraftTask(chatId, projectId, description);
+      return;
+    }
+
+    const snapshot = this.chatService.getClaudeFailover?.();
+    if (snapshot?.active && snapshot.step?.type === 'wait') {
+      await this.createFallbackDraftTask(chatId, projectId, description);
+      return;
+    }
+
+    const prompt =
+      `Yêu cầu tạo task cho project "${projectId}":\n` +
+      `"${description}"\n\n` +
+      `Chỉ dẫn:\n` +
+      `- Tự đặt tiêu đề ngắn, slug.\n` +
+      `- Viết đề bài chi tiết theo docs/BRAIN-PLAYBOOK.md (phạm vi, tiêu chí nghiệm thu, migration ở cuối, không commit .agenthub/…).\n` +
+      `- Chọn độ khó + model theo quy tắc (nặng → Codex trước, lá/UI → Gemini).\n` +
+      `- Tách thành nhiều task nếu việc lớn.\n` +
+      `- Tuân theo cài đặt duyệt kế hoạch (planning.*).\n` +
+      `- Trả lời ngắn: đã tạo task nào (id + tiêu đề) hoặc đợt nháp chờ duyệt.`;
+
+    let initial: unknown;
+    try {
+      this.chatService.getOrCreateSession(targetSessionId, {
+        title: targetSessionId === 'brain' ? 'Bộ não' : 'Cuộc trò chuyện Telegram',
+        kind: targetSessionId === 'brain' ? 'brain' : 'chat',
+      });
+      initial = await this.sendMessage(chatId, '⏳ Đang gửi mô tả cho Claude…');
+      const messageId = this.telegramMessageId(initial);
+      if (messageId !== null) {
+        this.chatReplies.set(targetSessionId, {
+          chatId,
+          messageId,
+          text: '⏳ Đang gửi mô tả cho Claude…',
+          lastEditAt: this.now(),
+          editing: false,
+        });
+      }
+      this.pendingNewtasks.set(targetSessionId, { chatId, projectId, description, messageId: messageId ?? undefined });
+      this.chatService.sendMessage(targetSessionId, prompt);
+    } catch {
+      this.pendingNewtasks.delete(targetSessionId);
+      this.chatReplies.delete(targetSessionId);
+      const messageId = this.telegramMessageId(initial);
+      await this.createFallbackDraftTask(chatId, projectId, description, messageId ?? undefined);
+    }
+  }
+
+  private async handleSimpleNewTask(chatId: number, description: string): Promise<void> {
+    const projects = this.projectRepo.getAll();
+    if (projects.length === 0) {
+      await this.sendMessage(chatId, '❌ Không có project nào trong hệ thống.');
+      return;
+    }
+
+    if (projects.length === 1) {
+      await this.executeSimpleNewTaskWithClaude(chatId, projects[0].id, description);
+      return;
+    }
+
+    const detected = this.detectProjectFromDescription(description, projects);
+    if (detected) {
+      await this.executeSimpleNewTaskWithClaude(chatId, detected.id, description);
+      return;
+    }
+
+    this.chatStates.set(chatId, { action: 'newtask_simple_project', description });
+    const keyboard: InlineKeyboardButton[][] = projects.map((p) => [
+      { text: p.name ? `${p.name} (${p.id})` : p.id, callback_data: `newtask:simple_proj:${p.id}` },
+    ]);
+    keyboard.push([{ text: '❌ Huỷ', callback_data: 'newtask:cancel' }]);
+
+    await this.sendMessage(
+      chatId,
+      '📁 <b>Chọn project cho task:</b>',
+      { inline_keyboard: keyboard },
+    );
+  }
+
   private async handleNewTaskCommand(chatId: number, argStr: string): Promise<void> {
+    const trimmed = argStr.trim();
+    if (!trimmed) {
+      const projects = this.projectRepo.getAll();
+      if (projects.length === 0) {
+        await this.sendMessage(chatId, '❌ Không có project nào trong hệ thống.');
+        return;
+      }
+      this.chatStates.set(chatId, { action: 'newtask_simple_input' });
+      const keyboard: InlineKeyboardButton[][] = [
+        [
+          { text: '📝 Nhập chi tiết', callback_data: 'newtask:detail' },
+          { text: '❌ Huỷ', callback_data: 'newtask:cancel' },
+        ],
+      ];
+      await this.sendMessage(
+        chatId,
+        '📝 Vui lòng nhập <b>mô tả công việc</b> cho task mới:\n<i>(hoặc bấm nút bên dưới để nhập chi tiết)</i>',
+        { inline_keyboard: keyboard },
+      );
+      return;
+    }
+
+    await this.handleSimpleNewTask(chatId, trimmed);
+  }
+
+  private async handleNewTaskDetailCommand(chatId: number, argStr: string): Promise<void> {
     const trimmed = argStr.trim();
     if (!trimmed) {
       await this.startNewTaskWizard(chatId);
@@ -1447,7 +1711,7 @@ export class TelegramBotService {
     if (pipeIdx === -1) {
       await this.sendMessage(
         chatId,
-        'Cú pháp dạng nhanh: /newtask &lt;project&gt; &lt;tiêu đề&gt; | &lt;đề bài&gt;\nHoặc chỉ gõ /newtask để tạo từng bước.',
+        'Cú pháp dạng nhanh: /newtask_detail &lt;project&gt; &lt;tiêu đề&gt; | &lt;đề bài&gt;\nHoặc chỉ gõ /newtask_detail để tạo từng bước.',
       );
       return;
     }
@@ -1459,7 +1723,7 @@ export class TelegramBotService {
     if (firstSpace === -1) {
       await this.sendMessage(
         chatId,
-        'Cú pháp dạng nhanh: /newtask &lt;project&gt; &lt;tiêu đề&gt; | &lt;đề bài&gt;',
+        'Cú pháp dạng nhanh: /newtask_detail &lt;project&gt; &lt;tiêu đề&gt; | &lt;đề bài&gt;',
       );
       return;
     }
@@ -1470,7 +1734,7 @@ export class TelegramBotService {
     if (!project || !title) {
       await this.sendMessage(
         chatId,
-        'Cú pháp dạng nhanh: /newtask &lt;project&gt; &lt;tiêu đề&gt; | &lt;đề bài&gt;',
+        'Cú pháp dạng nhanh: /newtask_detail &lt;project&gt; &lt;tiêu đề&gt; | &lt;đề bài&gt;',
       );
       return;
     }
@@ -1786,6 +2050,7 @@ export class TelegramBotService {
   // --- EventBus Listener & Notification Sender ---
 
   handleEvent(type: string, taskId?: string, payload?: unknown): void {
+    this.handleChatEvent(type, taskId, payload);
     if (!this.config.telegram?.enabled) return;
     const allowedChats = this.config.telegram?.allowedChatIds || [];
     if (allowedChats.length === 0) return;
@@ -2251,7 +2516,8 @@ export class TelegramBotService {
 /brain - Xem Claude đang làm gì hoặc chờ bạn trả lời
 /tasks [trạng thái] - Xem danh sách task (vd: /tasks review, /tasks running)
 /task &lt;id&gt; - Xem chi tiết task, kết quả checks và link dashboard
-/newtask - Tạo task mới (hội thoại từng bước hoặc: /newtask &lt;project&gt; &lt;tiêu đề&gt; | &lt;đề bài&gt;)
+/newtask [mô tả] - Giao việc nhanh bằng một câu mô tả (Claude tự lên đề bài, chọn model)
+/newtask_detail - Tạo task chi tiết từng bước (hoặc: /newtask_detail &lt;project&gt; &lt;tiêu đề&gt; | &lt;đề bài&gt;)
 /plan &lt;project&gt; &lt;mục tiêu&gt; - Nhờ Claude lập kế hoạch và đề xuất một đợt task nháp
 /drafts - Xem danh sách task và đợt nháp, kèm nút giao hoặc xoá
 /log &lt;id&gt; - Xem 30 dòng cuối log của task

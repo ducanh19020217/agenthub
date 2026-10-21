@@ -102,6 +102,7 @@ export const Layout: React.FC = () => {
     if (pathname.startsWith('/projects')) return t('common.projects');
     if (pathname.startsWith('/savings')) return t('extra.pageSavings');
     if (pathname.startsWith('/settings')) return t('common.settings');
+    if (pathname.startsWith('/setup')) return 'Thiết lập';
     return t('extra.pageAgentHub');
   };
 

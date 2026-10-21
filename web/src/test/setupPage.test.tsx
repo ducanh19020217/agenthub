@@ -1,9 +1,12 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, act } from '@testing-library/react';
-import { BrowserRouter } from 'react-router-dom';
+import { BrowserRouter, MemoryRouter, Route, Routes } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { SetupPage } from '../pages/SetupPage';
+import { SetupRedirect } from '../App';
+import { Layout } from '../components/Layout';
 import { LocaleProvider } from '../context/LocaleContext';
+import { ThemeProvider } from '../context/ThemeContext';
 import * as client from '../api/client';
 import * as sse from '../api/sse';
 import { SetupStatus } from '../api/client';
@@ -272,5 +275,116 @@ describe('SetupPage', () => {
     expect(screen.getByText('4/7 items ready')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Complete/ })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Skip for now/ })).toBeInTheDocument();
+  });
+
+  it('10. Render ở /setup bên trong Layout hiển thị #main-content, sidebar "Thiết lập" active và tiêu đề "Bắt đầu với AgentHub"', async () => {
+    const { container } = render(
+      <QueryClientProvider client={queryClient}>
+        <LocaleProvider initialLocale="vi">
+          <ThemeProvider>
+            <MemoryRouter initialEntries={['/setup']}>
+              <Routes>
+                <Route path="/" element={<Layout />}>
+                  <Route path="setup" element={<SetupPage />} />
+                </Route>
+              </Routes>
+            </MemoryRouter>
+          </ThemeProvider>
+        </LocaleProvider>
+      </QueryClientProvider>,
+    );
+
+    const main = container.querySelector('#main-content');
+    expect(main).toBeInTheDocument();
+
+    const heading = await screen.findByRole('heading', { level: 1, name: 'Bắt đầu với AgentHub' });
+    expect(heading).toBeInTheDocument();
+    expect(main).toContainElement(heading);
+
+    // Nav link "Thiết lập" is active
+    const setupLink = screen.getByRole('link', { name: /Thiết lập/i });
+    expect(setupLink).toBeInTheDocument();
+    expect(setupLink.className).toContain('text-[var(--t-accent)]');
+
+    // Header title
+    const headerTitle = screen.getByRole('banner').querySelector('h1');
+    expect(headerTitle).toHaveTextContent('Thiết lập');
+  });
+
+  it('11. Trạng thái loading của SetupPage cũng hiển thị bên trong #main-content của Layout', async () => {
+    vi.spyOn(client, 'getSetupStatus').mockImplementation(() => new Promise(() => {}));
+
+    const { container } = render(
+      <QueryClientProvider client={queryClient}>
+        <LocaleProvider initialLocale="vi">
+          <ThemeProvider>
+            <MemoryRouter initialEntries={['/setup']}>
+              <Routes>
+                <Route path="/" element={<Layout />}>
+                  <Route path="setup" element={<SetupPage />} />
+                </Route>
+              </Routes>
+            </MemoryRouter>
+          </ThemeProvider>
+        </LocaleProvider>
+      </QueryClientProvider>,
+    );
+
+    const main = container.querySelector('#main-content');
+    expect(main).toBeInTheDocument();
+    expect(screen.getByText('Đang kiểm tra môi trường…')).toBeInTheDocument();
+    expect(main).toHaveTextContent('Đang kiểm tra môi trường…');
+  });
+
+  it('12. SetupRedirect chuyển hướng từ / sang /setup khi thiếu công cụ hoặc tài khoản', async () => {
+    vi.spyOn(client, 'getSetupStatus').mockResolvedValue(mockSetupStatus);
+
+    render(
+      <QueryClientProvider client={queryClient}>
+        <LocaleProvider initialLocale="vi">
+          <ThemeProvider>
+            <MemoryRouter initialEntries={['/']}>
+              <SetupRedirect />
+              <Routes>
+                <Route path="/" element={<Layout />}>
+                  <Route index element={<div>Dashboard Page</div>} />
+                  <Route path="setup" element={<SetupPage />} />
+                </Route>
+              </Routes>
+            </MemoryRouter>
+          </ThemeProvider>
+        </LocaleProvider>
+      </QueryClientProvider>,
+    );
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'Bắt đầu với AgentHub' })).toBeInTheDocument();
+  });
+
+  it('13. SetupRedirect không chuyển hướng khi setup đã hoàn tất', async () => {
+    vi.spyOn(client, 'getSetupStatus').mockResolvedValue({
+      ...mockSetupStatus,
+      setupCompletedAt: '2026-10-21T00:00:00Z',
+    });
+
+    render(
+      <QueryClientProvider client={queryClient}>
+        <LocaleProvider initialLocale="vi">
+          <ThemeProvider>
+            <MemoryRouter initialEntries={['/']}>
+              <SetupRedirect />
+              <Routes>
+                <Route path="/" element={<Layout />}>
+                  <Route index element={<div>Dashboard Page</div>} />
+                  <Route path="setup" element={<SetupPage />} />
+                </Route>
+              </Routes>
+            </MemoryRouter>
+          </ThemeProvider>
+        </LocaleProvider>
+      </QueryClientProvider>,
+    );
+
+    expect(await screen.findByText('Dashboard Page')).toBeInTheDocument();
+    expect(screen.queryByText('Bắt đầu với AgentHub')).toBeNull();
   });
 });

@@ -126,4 +126,16 @@ describe('Layout Navigation', () => {
     const plansLink = screen.getByRole('link', { name: /Plan review/i });
     expect(plansLink).toBeInTheDocument();
   });
+
+  it('renders "Thiết lập" in navigation sidebar, highlights it when at /setup, and displays header title', () => {
+    renderLayout('/setup');
+
+    const setupLink = screen.getByRole('link', { name: /Thiết lập/i });
+    expect(setupLink).toBeInTheDocument();
+    expect(setupLink).toHaveAttribute('href', '/setup');
+    expect(setupLink.className).toContain('text-[var(--t-accent)]');
+
+    const headerTitle = screen.getByRole('heading', { level: 1 });
+    expect(headerTitle).toHaveTextContent('Thiết lập');
+  });
 });

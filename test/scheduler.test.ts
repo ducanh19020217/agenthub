@@ -872,11 +872,36 @@ describe('Codex reviewer failover lifecycle', () => {
     for (let round = 1; round <= 3; round++) {
       if (round > 1) escalate();
       reviewRepo.insert({ id: `arb-no-${round}`, taskId: 'test-project/review', verdict: 'changes_requested', feedback: `thiếu test ${round}`, actor: 'claude-reviewer' });
+      // Post-escalation verdicts must include a review.completed event to establish causal ordering
+      // and prevent false matches with reviews that occurred prior to escalation within the same second.
       db.prepare("INSERT INTO events (type, taskId, payload) VALUES ('review.completed', 'test-project/review', ?)").run(JSON.stringify({ actor: 'claude-reviewer', verdict: 'changes_requested' }));
       scheduler.tick();
       const task = taskRepo.get('test-project/review')!;
       if (round <= 2) {
         // Back in the queue; the same tick may already mark it waiting for a free account.
+        expect(['queued', 'waiting_quota']).toContain(task.status);
+        expect(JSON.parse(task.modelChain!)[0]).toBe('claude-opus-4-6-thinking');
+      } else {
+        expect(task.status).toBe('blocked');
+      }
+    }
+    scheduler.stop();
+  });
+
+  it('sends a Codex arbiter rejection back to the worker, then blocks after the allowed rounds', () => {
+    const { scheduler, reviewRepo } = makeReviewer('reviewer-approved');
+    const escalate = () => {
+      db.prepare("INSERT INTO events (type, taskId, payload) VALUES ('review.escalated', 'test-project/review', ?)").run(JSON.stringify({ reason: 'reviewer_changes_limit' }));
+      taskRepo.update('test-project/review', { status: 'review', reviewerEscalated: 1, reviewerEscalationReason: 'reviewer_changes_limit' });
+    };
+    escalate(); escalate();
+    for (let round = 1; round <= 3; round++) {
+      if (round > 1) escalate();
+      reviewRepo.insert({ id: `arb-codex-no-${round}`, taskId: 'test-project/review', verdict: 'changes_requested', feedback: `thiếu test ${round}`, actor: 'codex-reviewer' });
+      db.prepare("INSERT INTO events (type, taskId, payload) VALUES ('review.completed', 'test-project/review', ?)").run(JSON.stringify({ actor: 'codex-reviewer', verdict: 'changes_requested' }));
+      scheduler.tick();
+      const task = taskRepo.get('test-project/review')!;
+      if (round <= 2) {
         expect(['queued', 'waiting_quota']).toContain(task.status);
         expect(JSON.parse(task.modelChain!)[0]).toBe('claude-opus-4-6-thinking');
       } else {

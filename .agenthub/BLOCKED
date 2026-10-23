@@ -1,0 +1,16 @@
+# Bị chặn phát hành v1.0.0-rc.9
+
+## Lý do
+
+- Không thể hoàn tất bước 1: `git fetch origin main` thất bại vì môi trường worker từ chối lệnh SSH (`AgentHub: worker không được chạy lệnh 'ssh'`).
+- `gh` không được cài đặt, nên không có đường thay thế để kiểm tra `main`, tạo tag, theo dõi workflow hoặc kiểm tra release.
+- `origin/main` cache vẫn ở version `1.0.0-rc.8`; không thể dùng cache để phát hành thay cho trạng thái GitHub hiện tại.
+
+## Thông báo
+
+- Đã gửi cảnh báo qua API hub thành công với `level: incident` (HTTP 200), vì API không chấp nhận enum `warning`.
+- Chưa có link workflow run hoặc release.
+
+## Thay đổi phát hành
+
+- Không tạo tag, không push nhánh và không push tag.

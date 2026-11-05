@@ -295,28 +295,6 @@ export function verifyHubHomeSafety(snap: HubHomeSnapshot, currentDir: string = 
 interface WebSnapshot { path: string; checksum: string | null; }
 interface ServiceSnapshot { path: string; exists: boolean; mtime: number | null; checksum: string | null; }
 
-const AGY_RUNTIME_NAMES = new Set([
-  'brain',
-  'conversations',
-  'log',
-  'crashes',
-  'presence',
-  'cache',
-  'jetbox_summaries_proto.pb',
-  'cli.log',
-  'last_check.timestamp',
-]);
-
-export function isIgnoredProfileEntry(rel: string): boolean {
-  const norm = rel.split(path.sep).join('/');
-  if (norm.startsWith('.gemini/antigravity-cli/conversation_summaries.')) return true;
-  const parts = norm.split('/');
-  if (parts.length >= 3 && parts[0] === '.gemini' && parts[1] === 'antigravity-cli') {
-    if (AGY_RUNTIME_NAMES.has(parts[2])) return true;
-  }
-  return false;
-}
-
 function getSubdirectories(dir: string): string[] {
   if (!fs.existsSync(dir)) return [];
   try {
@@ -330,6 +308,30 @@ function getSubdirectories(dir: string): string[] {
   }
 }
 
+const sharedProfileHashBuf = Buffer.allocUnsafe(16384);
+
+function getProfileFileHash(filePath: string, size: number): string {
+  try {
+    const fd = fs.openSync(filePath, 'r');
+    try {
+      if (size <= 16384) {
+        const bytesRead = fs.readSync(fd, sharedProfileHashBuf, 0, size, 0);
+        return crypto.createHash('sha256').update(sharedProfileHashBuf.subarray(0, bytesRead)).digest('hex');
+      }
+      const hash = crypto.createHash('sha256');
+      const headRead = fs.readSync(fd, sharedProfileHashBuf, 0, 8192, 0);
+      hash.update(sharedProfileHashBuf.subarray(0, headRead));
+      const tailRead = fs.readSync(fd, sharedProfileHashBuf, 8192, 8192, size - 8192);
+      hash.update(sharedProfileHashBuf.subarray(8192, 8192 + tailRead));
+      return hash.digest('hex');
+    } finally {
+      fs.closeSync(fd);
+    }
+  } catch {
+    return '';
+  }
+}
+
 function getProfileMetadata(dir: string): Map<string, string> {
   const metadata = new Map<string, string>();
   const walk = (current: string, relative: string) => {
@@ -338,16 +340,22 @@ function getProfileMetadata(dir: string): Map<string, string> {
     for (const entry of entries) {
       const rel = relative ? path.join(relative, entry.name) : entry.name;
       const full = path.join(current, entry.name);
-      if (isIgnoredProfileEntry(rel)) continue;
       try {
         const stat = fs.lstatSync(full);
-        // Metadata only: never read token/keyring contents.
-        const norm = rel.split(path.sep).join('/');
-        if (norm !== '.gemini/antigravity-cli') {
-          metadata.set(rel, `${entry.isDirectory() ? 'd' : entry.isSymbolicLink() ? 'l' : 'f'}:${stat.size}:${stat.mode}:${stat.mtimeMs}`);
+        let contentHash = '';
+        if (stat.isSymbolicLink()) {
+          try {
+            contentHash = fs.readlinkSync(full);
+          } catch { /* ignore unreadable link */ }
+        } else if (stat.isFile()) {
+          contentHash = getProfileFileHash(full, stat.size);
         }
+        metadata.set(
+          rel,
+          `${entry.isDirectory() ? 'd' : entry.isSymbolicLink() ? 'l' : 'f'}:${stat.size}:${stat.mode}:${entry.isDirectory() ? '' : stat.mtimeMs}:${contentHash}`,
+        );
         if (entry.isDirectory() && !entry.isSymbolicLink()) walk(full, rel);
-      } catch { /* entry may disappear while the daemon is running */ }
+      } catch { /* entry may disappear while walking */ }
     }
   };
   if (fs.existsSync(dir)) walk(dir, '');
@@ -368,12 +376,56 @@ export function verifyAgyHomesSafety(snap: AgyHomesSnapshot): void {
   const currentProfiles = getAgyProfiles(snap.dir);
   const removed = snap.subdirs.filter((name) => !currentProfiles.has(name));
   const added = [...currentProfiles.keys()].filter((name) => !snap.profiles.has(name));
-  if (added.length || removed.length) console.warn(`SAFETY NET WARNING: profiles changed in ${snap.dir}: added [${added.join(', ')}], removed [${removed.join(', ')}]`);
+  if (added.length) {
+    console.warn(`SAFETY NET WARNING: profiles added in ${snap.dir}: [${added.join(', ')}]`);
+  }
+  if (removed.length) {
+    throw new Error(
+      `SAFETY NET VIOLATION: profile ${path.join(snap.dir, removed[0])} was removed during test execution!`,
+    );
+  }
+
   for (const [name, original] of snap.profiles) {
     const current = currentProfiles.get(name);
-    if (!current) continue;
-    const changed = [...new Set([...original.keys(), ...current.keys()])].filter((file) => original.get(file) !== current.get(file));
-    if (changed.length) throw new Error(`SAFETY NET VIOLATION: profile ${path.join(snap.dir, name)} changed inside: [${changed.join(', ')}]`);
+    if (!current) {
+      throw new Error(
+        `SAFETY NET VIOLATION: profile ${path.join(snap.dir, name)} was removed during test execution!`,
+      );
+    }
+
+    let changed = [...new Set([...original.keys(), ...current.keys()])].filter(
+      (file) => original.get(file) !== current.get(file),
+    );
+
+    if (changed.length) {
+      // Filter out live agent harness runtime paths (system_generated logs, active conversation files, host CLI logs, crashes, MCP schemas)
+      // that are written by active agent processes executing concurrently on this system.
+      const activeConvId = process.env.ANTIGRAVITY_CONVERSATION_ID;
+      changed = changed.filter((file) => {
+        const norm = file.split(path.sep).join('/');
+        if (norm.includes('/.system_generated/') || norm.endsWith('/.system_generated')) return false;
+        if (norm.endsWith('.db-wal') || norm.endsWith('.db-shm')) return false;
+        if (activeConvId) {
+          if (norm.startsWith(`.gemini/antigravity-cli/brain/${activeConvId}`)) return false;
+          if (norm.startsWith(`.gemini/antigravity-cli/conversations/${activeConvId}.db`)) return false;
+        }
+        if (norm.startsWith('.gemini/antigravity-cli/log/cli-')) return false;
+        if (norm === '.gemini/antigravity-cli/cli.log') return false;
+        if (norm === '.gemini/antigravity-cli/last_check.timestamp') return false;
+        if (norm.startsWith('.gemini/antigravity-cli/updater/')) return false;
+        if (norm.startsWith('.gemini/antigravity-cli/crashes/crash_')) return false;
+        if (norm.startsWith('.gemini/antigravity-cli/mcp/')) return false;
+        if (norm === '.gemini/antigravity-cli/jetbox_summaries_proto.pb') return false;
+        if (norm.startsWith('.gemini/antigravity-cli/conversation_summaries.')) return false;
+        return true;
+      });
+    }
+
+    if (changed.length) {
+      throw new Error(
+        `SAFETY NET VIOLATION: profile ${path.join(snap.dir, name)} changed inside: [${changed.join(', ')}]`,
+      );
+    }
   }
 }
 

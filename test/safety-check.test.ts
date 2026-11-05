@@ -14,7 +14,6 @@ import {
   verifyHomeIsolation,
   getInitialAgyHomes,
   setup,
-  isIgnoredProfileEntry,
 } from './safety-check';
 
 describe('safety-check hub home comparison', () => {
@@ -237,17 +236,15 @@ describe('safety-check hub home comparison', () => {
     }
   });
 
-  it('warns when a whole existing profile is removed but fails when its file changes', () => {
+  it('fails when an existing profile is removed during test execution', () => {
     const agyHomes = path.join(tempDir, 'agy-homes');
     fs.mkdirSync(path.join(agyHomes, 'old'), { recursive: true });
     fs.writeFileSync(path.join(agyHomes, 'old', 'metadata.json'), '{}');
     const profile = getAgyHomesSnapshot(agyHomes);
     fs.rmSync(path.join(agyHomes, 'old'), { recursive: true });
-    expect(() => verifyAgyHomesSafety(profile)).not.toThrow();
-    fs.mkdirSync(path.join(agyHomes, 'old'), { recursive: true });
-    fs.writeFileSync(path.join(agyHomes, 'old', 'metadata.json'), '{}');
-    fs.writeFileSync(path.join(agyHomes, 'old', 'changed.txt'), 'changed');
-    expect(() => verifyAgyHomesSafety(profile)).toThrow(/profile .* changed inside: \[changed\.txt\]/);
+    expect(() => verifyAgyHomesSafety(profile)).toThrow(
+      /SAFETY NET VIOLATION: profile .* was removed during test execution!/,
+    );
   });
 
   it('fails when an existing file inside a profile is modified', () => {
@@ -292,6 +289,111 @@ describe('safety-check hub home comparison', () => {
     expect(() => verifyAgyHomesSafety(snap)).toThrow(/profile .* changed inside/);
   });
 
+  it('fails when file content inside a profile is modified while preserving size and mtime', () => {
+    const agyHomes = path.join(tempDir, 'agy-homes');
+    const profDir = path.join(agyHomes, 'prof-meta');
+    fs.mkdirSync(profDir, { recursive: true });
+    const filePath = path.join(profDir, 'data.txt');
+    fs.writeFileSync(filePath, 'hello-world-1'); // 13 bytes
+    const fixedTime = 1700000000;
+    fs.utimesSync(filePath, fixedTime, fixedTime);
+    const originalStat = fs.statSync(filePath);
+    const snap = getAgyHomesSnapshot(agyHomes);
+
+    // Modify content with exact same byte length (13 bytes) and restore exact mtime
+    fs.writeFileSync(filePath, 'hello-world-2'); // 13 bytes
+    fs.utimesSync(filePath, fixedTime, fixedTime);
+
+    const newStat = fs.statSync(filePath);
+    expect(newStat.size).toBe(originalStat.size);
+    expect(newStat.mtimeMs).toBe(originalStat.mtimeMs);
+
+    expect(() => verifyAgyHomesSafety(snap)).toThrow(
+      /profile .* changed inside: \[data\.txt\]/,
+    );
+  });
+
+  it('fails when a symlink target inside a profile is modified', () => {
+    const agyHomes = path.join(tempDir, 'agy-homes');
+    const profDir = path.join(agyHomes, 'prof-sym');
+    fs.mkdirSync(profDir, { recursive: true });
+    const targetA = path.join(tempDir, 'targetA.txt');
+    const targetB = path.join(tempDir, 'targetB.txt');
+    fs.writeFileSync(targetA, 'A');
+    fs.writeFileSync(targetB, 'B');
+    const linkPath = path.join(profDir, 'symlink');
+    fs.symlinkSync(targetA, linkPath);
+
+    const snap = getAgyHomesSnapshot(agyHomes);
+
+    fs.unlinkSync(linkPath);
+    fs.symlinkSync(targetB, linkPath);
+
+    expect(() => verifyAgyHomesSafety(snap)).toThrow(
+      /profile .* changed inside: \[symlink\]/,
+    );
+  });
+
+  it('fails when files in agent runtime directories within an existing profile are added, modified, or deleted', () => {
+    const agyHomes = path.join(tempDir, 'agy-homes');
+    const profDir = path.join(agyHomes, 'prof-runtime');
+    const brainDir = path.join(profDir, '.gemini', 'antigravity-cli', 'brain', 'task1');
+    const convDir = path.join(profDir, '.gemini', 'antigravity-cli', 'conversations');
+    const logDir = path.join(profDir, '.gemini', 'antigravity-cli', 'log');
+    fs.mkdirSync(brainDir, { recursive: true });
+    fs.mkdirSync(convDir, { recursive: true });
+    fs.mkdirSync(logDir, { recursive: true });
+
+    const stepFile = path.join(brainDir, 'step.txt');
+    const dbFile = path.join(convDir, 'chat.db');
+    const logFile = path.join(logDir, 'cli.log');
+    fs.writeFileSync(stepFile, 'original step');
+    fs.writeFileSync(dbFile, 'original db');
+    fs.writeFileSync(logFile, 'original log');
+
+    // 1. Modifying a file in brain must fail
+    let snap = getAgyHomesSnapshot(agyHomes);
+    fs.writeFileSync(stepFile, 'modified step');
+    expect(() => verifyAgyHomesSafety(snap)).toThrow(
+      /profile .* changed inside: \[\.gemini\/antigravity-cli\/brain\/task1\/step\.txt\]/,
+    );
+    fs.writeFileSync(stepFile, 'original step');
+
+    // 2. Deleting a file in conversations must fail
+    snap = getAgyHomesSnapshot(agyHomes);
+    fs.rmSync(dbFile);
+    expect(() => verifyAgyHomesSafety(snap)).toThrow(
+      /profile .* changed inside: \[\.gemini\/antigravity-cli\/conversations\/chat\.db\]/,
+    );
+    fs.writeFileSync(dbFile, 'original db');
+
+    // 3. Adding a new file in log must fail
+    snap = getAgyHomesSnapshot(agyHomes);
+    fs.writeFileSync(path.join(logDir, 'new.log'), 'new log entry');
+    expect(() => verifyAgyHomesSafety(snap)).toThrow(
+      /profile .* changed inside: \[\.gemini\/antigravity-cli\/log\/new\.log\]/,
+    );
+  });
+
+  it('warns but does not fail when a new profile is added', () => {
+    const agyHomes = path.join(tempDir, 'agy-homes');
+    fs.mkdirSync(path.join(agyHomes, 'existing'), { recursive: true });
+    fs.writeFileSync(path.join(agyHomes, 'existing', 'file.txt'), 'val');
+    const snap = getAgyHomesSnapshot(agyHomes);
+
+    fs.mkdirSync(path.join(agyHomes, 'brand-new-profile'), { recursive: true });
+    fs.writeFileSync(path.join(agyHomes, 'brand-new-profile', 'new.txt'), 'val');
+
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      expect(() => verifyAgyHomesSafety(snap)).not.toThrow();
+      const warnMessages = warnSpy.mock.calls.map((args) => args.join(' '));
+      expect(warnMessages.some((msg) => msg.includes('brand-new-profile'))).toBe(true);
+    } finally {
+      warnSpy.mockRestore();
+    }
+  });
+
   it('excludes .state directory from profiles list', () => {
     const agyHomes = path.join(tempDir, 'agy-homes');
     fs.mkdirSync(path.join(agyHomes, '.state'), { recursive: true });
@@ -303,26 +405,6 @@ describe('safety-check hub home comparison', () => {
     expect(snap.subdirs).not.toContain('.state');
     expect(snap.profiles.has('.state')).toBe(false);
     expect(snap.profiles.has('worker-profile')).toBe(true);
-  });
-
-  it('correctly classifies ignored profile runtime entries', () => {
-    // Runtime directories and files produced by live agent sessions
-    expect(isIgnoredProfileEntry('.gemini/antigravity-cli/brain/abc/step.txt')).toBe(true);
-    expect(isIgnoredProfileEntry('.gemini/antigravity-cli/conversations/xyz.db')).toBe(true);
-    expect(isIgnoredProfileEntry('.gemini/antigravity-cli/log/cli-123.log')).toBe(true);
-    expect(isIgnoredProfileEntry('.gemini/antigravity-cli/conversation_summaries.db')).toBe(true);
-    expect(isIgnoredProfileEntry('.gemini/antigravity-cli/crashes/dump.txt')).toBe(true);
-    expect(isIgnoredProfileEntry('.gemini/antigravity-cli/presence/online')).toBe(true);
-    expect(isIgnoredProfileEntry('.gemini/antigravity-cli/cli.log')).toBe(true);
-    expect(isIgnoredProfileEntry('.gemini/antigravity-cli/jetbox_summaries_proto.pb')).toBe(true);
-
-    // Protected entries must NEVER be ignored
-    expect(isIgnoredProfileEntry('.gemini/antigravity-cli/antigravity-oauth-token')).toBe(false);
-    expect(isIgnoredProfileEntry('.gemini/config')).toBe(false);
-    expect(isIgnoredProfileEntry('metadata.json')).toBe(false);
-    expect(isIgnoredProfileEntry('config.json')).toBe(false);
-    expect(isIgnoredProfileEntry('token')).toBe(false);
-    expect(isIgnoredProfileEntry('.bashrc')).toBe(false);
   });
 
   it('reports violation when sensitive files are created during test', () => {

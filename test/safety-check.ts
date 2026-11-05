@@ -308,21 +308,36 @@ function getSubdirectories(dir: string): string[] {
   }
 }
 
-const sharedProfileHashBuf = Buffer.allocUnsafe(16384);
+const PROFILE_HASH_CHUNK_SIZE = 65536;
+const sharedProfileHashBuf = Buffer.allocUnsafe(PROFILE_HASH_CHUNK_SIZE);
+const MAX_FULL_HASH_SIZE = 4 * 1024 * 1024; // 4 MiB
 
 function getProfileFileHash(filePath: string, size: number): string {
   try {
     const fd = fs.openSync(filePath, 'r');
     try {
-      if (size <= 16384) {
-        const bytesRead = fs.readSync(fd, sharedProfileHashBuf, 0, size, 0);
-        return crypto.createHash('sha256').update(sharedProfileHashBuf.subarray(0, bytesRead)).digest('hex');
-      }
       const hash = crypto.createHash('sha256');
-      const headRead = fs.readSync(fd, sharedProfileHashBuf, 0, 8192, 0);
-      hash.update(sharedProfileHashBuf.subarray(0, headRead));
-      const tailRead = fs.readSync(fd, sharedProfileHashBuf, 8192, 8192, size - 8192);
-      hash.update(sharedProfileHashBuf.subarray(8192, 8192 + tailRead));
+      if (size <= MAX_FULL_HASH_SIZE) {
+        let position = 0;
+        while (position < size) {
+          const toRead = Math.min(PROFILE_HASH_CHUNK_SIZE, size - position);
+          const bytesRead = fs.readSync(fd, sharedProfileHashBuf, 0, toRead, position);
+          if (bytesRead <= 0) break;
+          hash.update(sharedProfileHashBuf.subarray(0, bytesRead));
+          position += bytesRead;
+        }
+      } else {
+        hash.update(`size:${size}`);
+        const sampleCount = 16;
+        const maxOffset = size - PROFILE_HASH_CHUNK_SIZE;
+        for (let i = 0; i < sampleCount; i++) {
+          const offset = Math.floor((maxOffset * i) / (sampleCount - 1));
+          const bytesRead = fs.readSync(fd, sharedProfileHashBuf, 0, PROFILE_HASH_CHUNK_SIZE, offset);
+          if (bytesRead > 0) {
+            hash.update(sharedProfileHashBuf.subarray(0, bytesRead));
+          }
+        }
+      }
       return hash.digest('hex');
     } finally {
       fs.closeSync(fd);

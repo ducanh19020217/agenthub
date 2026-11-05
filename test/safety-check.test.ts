@@ -313,6 +313,34 @@ describe('safety-check hub home comparison', () => {
     );
   });
 
+  it('fails when a byte in the middle of a 100KiB file inside a profile is modified while preserving size and mtime', () => {
+    const agyHomes = path.join(tempDir, 'agy-homes');
+    const profDir = path.join(agyHomes, 'prof-large');
+    fs.mkdirSync(profDir, { recursive: true });
+    const filePath = path.join(profDir, 'data-100k.bin');
+    const size = 100 * 1024;
+    const buf = Buffer.alloc(size, 0x61);
+    fs.writeFileSync(filePath, buf);
+    const fixedTime = 1700000000;
+    fs.utimesSync(filePath, fixedTime, fixedTime);
+
+    const originalStat = fs.statSync(filePath);
+    const snap = getAgyHomesSnapshot(agyHomes);
+
+    // Modify 1 byte in the middle (50KiB offset) and restore exact mtime
+    buf[50 * 1024] = 0x62;
+    fs.writeFileSync(filePath, buf);
+    fs.utimesSync(filePath, fixedTime, fixedTime);
+
+    const newStat = fs.statSync(filePath);
+    expect(newStat.size).toBe(originalStat.size);
+    expect(newStat.mtimeMs).toBe(originalStat.mtimeMs);
+
+    expect(() => verifyAgyHomesSafety(snap)).toThrow(
+      /profile .* changed inside: \[data-100k\.bin\]/,
+    );
+  });
+
   it('fails when a symlink target inside a profile is modified', () => {
     const agyHomes = path.join(tempDir, 'agy-homes');
     const profDir = path.join(agyHomes, 'prof-sym');

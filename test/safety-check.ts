@@ -295,12 +295,34 @@ export function verifyHubHomeSafety(snap: HubHomeSnapshot, currentDir: string = 
 interface WebSnapshot { path: string; checksum: string | null; }
 interface ServiceSnapshot { path: string; exists: boolean; mtime: number | null; checksum: string | null; }
 
+const AGY_RUNTIME_NAMES = new Set([
+  'brain',
+  'conversations',
+  'log',
+  'crashes',
+  'presence',
+  'cache',
+  'jetbox_summaries_proto.pb',
+  'cli.log',
+  'last_check.timestamp',
+]);
+
+export function isIgnoredProfileEntry(rel: string): boolean {
+  const norm = rel.split(path.sep).join('/');
+  if (norm.startsWith('.gemini/antigravity-cli/conversation_summaries.')) return true;
+  const parts = norm.split('/');
+  if (parts.length >= 3 && parts[0] === '.gemini' && parts[1] === 'antigravity-cli') {
+    if (AGY_RUNTIME_NAMES.has(parts[2])) return true;
+  }
+  return false;
+}
+
 function getSubdirectories(dir: string): string[] {
   if (!fs.existsSync(dir)) return [];
   try {
     return fs
       .readdirSync(dir, { withFileTypes: true })
-      .filter((entry) => entry.isDirectory())
+      .filter((entry) => entry.isDirectory() && entry.name !== '.state')
       .map((entry) => entry.name)
       .sort();
   } catch {
@@ -316,10 +338,14 @@ function getProfileMetadata(dir: string): Map<string, string> {
     for (const entry of entries) {
       const rel = relative ? path.join(relative, entry.name) : entry.name;
       const full = path.join(current, entry.name);
+      if (isIgnoredProfileEntry(rel)) continue;
       try {
         const stat = fs.lstatSync(full);
         // Metadata only: never read token/keyring contents.
-        metadata.set(rel, `${entry.isDirectory() ? 'd' : entry.isSymbolicLink() ? 'l' : 'f'}:${stat.size}:${stat.mode}:${stat.mtimeMs}`);
+        const norm = rel.split(path.sep).join('/');
+        if (norm !== '.gemini/antigravity-cli') {
+          metadata.set(rel, `${entry.isDirectory() ? 'd' : entry.isSymbolicLink() ? 'l' : 'f'}:${stat.size}:${stat.mode}:${stat.mtimeMs}`);
+        }
         if (entry.isDirectory() && !entry.isSymbolicLink()) walk(full, rel);
       } catch { /* entry may disappear while the daemon is running */ }
     }
@@ -362,6 +388,10 @@ function getServiceSnapshot(filePath: string): ServiceSnapshot {
 }
 
 let initialAgyHomes: AgyHomesSnapshot[] = [];
+
+export function getInitialAgyHomes(): AgyHomesSnapshot[] {
+  return initialAgyHomes;
+}
 let initialHubHomes: HubHomeSnapshot[] = [];
 let initialWeb: WebSnapshot;
 let initialServices: ServiceSnapshot[] = [];
@@ -461,10 +491,7 @@ export function setup({ provide }: { provide: (key: string, value: string) => vo
     path.join(realHome, 'Library', 'LaunchAgents', 'dev.agenthub.plist'),
   ].map(getServiceSnapshot);
 
-  // Worker HOME/AGENTHUB_AGY_HOMES are redirected below to the private tree.
-  // Do not inspect live agy profiles: another daemon may legitimately update
-  // their runtime metadata while the test process is running.
-  initialAgyHomes = [];
+  initialAgyHomes = [path.join(realHome, '.agy-homes')].map(getAgyHomesSnapshot);
 
   initialHubHomes = [realHome].map((home) => {
     const dir = path.join(home, '.agenthub');

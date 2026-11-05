@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import { afterAll, inject } from 'vitest';
+import { verifyHomeIsolation } from './safety-check';
 
 // globalSetup provides one root for the complete test run. Keep a fallback for
 // direct setup-file use, and place every test-created mkdtemp below that root.
@@ -30,6 +31,7 @@ for (const command of ['systemctl', 'launchctl']) {
 process.env.PATH = `${serviceShimDir}${path.delimiter}${process.env.PATH || ''}`;
 
 afterAll(() => {
+  verifyHomeIsolation();
   try { fs.rmSync(fallbackSafeHome, { recursive: true, force: true }); } catch { /* ignore */ }
   try { fs.rmSync(serviceShimDir, { recursive: true, force: true }); } catch { /* ignore */ }
   if (ownsTestTmpRoot) {
@@ -63,3 +65,6 @@ if (!process.env.AGENTHUB_AGY_BIN) {
 // Fake agents/CLIs spawned by tests exit on their own once this test process is gone
 // (see test/fixtures/orphan-guard.mjs).
 process.env.AGENTHUB_TEST_OWNER_PID = String(process.pid);
+
+// Verify that the worker has established proper HOME isolation.
+verifyHomeIsolation();

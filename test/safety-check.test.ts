@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
@@ -11,6 +11,7 @@ import {
   findHubEntryChanges,
   getAgyHomesSnapshot,
   verifyAgyHomesSafety,
+  verifyHomeIsolation,
 } from './safety-check';
 
 describe('safety-check hub home comparison', () => {
@@ -27,9 +28,95 @@ describe('safety-check hub home comparison', () => {
   });
 
   it('uses a temporary home and hub home during tests', () => {
+    const tmpRoot = process.env.AGENTHUB_TEST_TMP_ROOT;
+    expect(tmpRoot).toBeTruthy();
+    const realHome = os.userInfo().homedir;
+
+    // Isolation check passes in current test environment
+    expect(() => verifyHomeIsolation()).not.toThrow();
+
+    // os.homedir() must equal the redirected HOME env var
     expect(os.homedir()).toBe(process.env.HOME);
-    expect(process.env.AGENTHUB_HOME).toContain(process.env.AGENTHUB_TEST_TMP_ROOT);
-    expect(process.env.AGENTHUB_AGY_HOMES).toContain(process.env.AGENTHUB_TEST_TMP_ROOT);
+    // The redirected HOME must live inside the test temp root (not the real home)
+    expect(os.homedir()).toContain(tmpRoot!);
+    expect(os.homedir()).not.toBe(realHome);
+    expect(process.env.AGENTHUB_HOME).toContain(tmpRoot!);
+    expect(process.env.AGENTHUB_HOME).not.toBe(path.join(realHome, '.agenthub'));
+    expect(process.env.AGENTHUB_AGY_HOMES).toContain(tmpRoot!);
+    expect(process.env.AGENTHUB_AGY_HOMES).not.toBe(path.join(realHome, '.agy-homes'));
+  });
+
+  it('fails if HOME or hub home in test points to real home directory', () => {
+    const realHome = os.userInfo().homedir;
+    const tmpRoot = process.env.AGENTHUB_TEST_TMP_ROOT!;
+    const safeHome = path.join(tmpRoot, 'safe-home');
+    const safeHubHome = path.join(safeHome, '.agenthub');
+    const safeAgyHomes = path.join(safeHome, '.agy-homes');
+
+    // Regression: os.homedir() / HOME points to the real home directory
+    expect(() =>
+      verifyHomeIsolation({
+        homedir: realHome,
+        hubHome: safeHubHome,
+        agyHomes: safeAgyHomes,
+        tmpRoot,
+        realHome,
+      }),
+    ).toThrow(/SAFETY NET VIOLATION: HOME points to real home/);
+
+    // Regression: HOME is outside the temporary root
+    expect(() =>
+      verifyHomeIsolation({
+        homedir: '/var/unisolated-home',
+        hubHome: safeHubHome,
+        agyHomes: safeAgyHomes,
+        tmpRoot,
+        realHome,
+      }),
+    ).toThrow(/SAFETY NET VIOLATION: HOME points to real home or outside temporary root/);
+
+    // Regression: AGENTHUB_HOME points to the real hub home
+    expect(() =>
+      verifyHomeIsolation({
+        homedir: safeHome,
+        hubHome: path.join(realHome, '.agenthub'),
+        agyHomes: safeAgyHomes,
+        tmpRoot,
+        realHome,
+      }),
+    ).toThrow(/SAFETY NET VIOLATION: AGENTHUB_HOME points to real hub home/);
+
+    // Regression: AGENTHUB_HOME is outside the temporary root
+    expect(() =>
+      verifyHomeIsolation({
+        homedir: safeHome,
+        hubHome: '/var/unisolated-hub',
+        agyHomes: safeAgyHomes,
+        tmpRoot,
+        realHome,
+      }),
+    ).toThrow(/SAFETY NET VIOLATION: AGENTHUB_HOME points to real hub home or outside temporary root/);
+
+    // Regression: AGENTHUB_AGY_HOMES points to real agy homes
+    expect(() =>
+      verifyHomeIsolation({
+        homedir: safeHome,
+        hubHome: safeHubHome,
+        agyHomes: path.join(realHome, '.agy-homes'),
+        tmpRoot,
+        realHome,
+      }),
+    ).toThrow(/SAFETY NET VIOLATION: AGENTHUB_AGY_HOMES points to real agy homes/);
+
+    // Regression: AGENTHUB_TEST_TMP_ROOT is missing
+    expect(() =>
+      verifyHomeIsolation({
+        homedir: safeHome,
+        hubHome: safeHubHome,
+        tmpRoot: '',
+        realHome,
+      }),
+    ).toThrow(/SAFETY NET VIOLATION: AGENTHUB_TEST_TMP_ROOT is not set/);
   });
 
   it('correctly classifies ignored hub entries', () => {
@@ -184,40 +271,63 @@ describe('safety-check hub home comparison', () => {
     expect(() => verifyHubHomeSafety(snap)).toThrow(/Sensitive entry changed: profiles/);
   });
 
-  it('does not report violation when non-sensitive table in hub.db is modified', () => {
+  it('warns (does not fail) and reports table names without logging row contents when hub.db rows are modified', () => {
     const dbPath = path.join(tempDir, 'hub.db');
     const db = new Database(dbPath);
     db.exec('CREATE TABLE projects (id TEXT PRIMARY KEY, name TEXT)');
-    db.exec('CREATE TABLE events (id INTEGER PRIMARY KEY, type TEXT)');
+    db.exec('CREATE TABLE events (id INTEGER PRIMARY KEY, type TEXT, secret_data TEXT)');
     db.prepare('INSERT INTO projects (id, name) VALUES (?, ?)').run('proj1', 'Project 1');
-    db.prepare('INSERT INTO events (type) VALUES (?)').run('heartbeat');
+    db.prepare('INSERT INTO events (type, secret_data) VALUES (?, ?)').run('heartbeat', 'sensitive-content-1');
     db.close();
 
     const snap = getHubSnapshot(tempDir);
 
     const db2 = new Database(dbPath);
-    db2.prepare('INSERT INTO events (type) VALUES (?)').run('heartbeat2');
+    // INSERT into events
+    db2.prepare('INSERT INTO events (type, secret_data) VALUES (?, ?)').run('heartbeat2', 'sensitive-content-2');
+    // UPDATE in projects
+    db2.prepare('UPDATE projects SET name = ? WHERE id = ?').run('Project Updated', 'proj1');
     db2.close();
 
-    expect(() => verifyHubHomeSafety(snap)).not.toThrow();
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      expect(() => verifyHubHomeSafety(snap)).not.toThrow();
+      const warnMessages = warnSpy.mock.calls.map((args) => args.join(' '));
+      // Must warn with the names of the modified tables
+      expect(warnMessages.some((msg) => msg.includes('events'))).toBe(true);
+      expect(warnMessages.some((msg) => msg.includes('projects'))).toBe(true);
+      // Must NOT print sensitive row content
+      expect(warnMessages.some((msg) => msg.includes('sensitive-content'))).toBe(false);
+      expect(warnMessages.some((msg) => msg.includes('Project Updated'))).toBe(false);
+      expect(warnMessages.some((msg) => msg.includes('heartbeat2'))).toBe(false);
+    } finally {
+      warnSpy.mockRestore();
+    }
   });
 
-  it('warns (does not fail) when hub.db content is modified during test', () => {
+  it('warns (does not fail) and reports table name when rows are deleted in hub.db', () => {
     const dbPath = path.join(tempDir, 'hub.db');
     const db = new Database(dbPath);
-    db.exec('CREATE TABLE projects (id TEXT PRIMARY KEY, name TEXT)');
-    db.exec('CREATE TABLE events (id INTEGER PRIMARY KEY, type TEXT)');
-    db.prepare('INSERT INTO projects (id, name) VALUES (?, ?)').run('proj1', 'Project 1');
+    db.exec('CREATE TABLE profiles (id TEXT PRIMARY KEY, token TEXT)');
+    db.prepare('INSERT INTO profiles (id, token) VALUES (?, ?)').run('p1', 'token-val-1');
+    db.prepare('INSERT INTO profiles (id, token) VALUES (?, ?)').run('p2', 'token-val-2');
     db.close();
 
     const snap = getHubSnapshot(tempDir);
 
     const db2 = new Database(dbPath);
-    db2.prepare('INSERT INTO projects (id, name) VALUES (?, ?)').run('proj2', 'Project 2');
+    db2.prepare('DELETE FROM profiles WHERE id = ?').run('p2');
     db2.close();
 
-    // hub.db content changes → warn only, never throw
-    expect(() => verifyHubHomeSafety(snap)).not.toThrow();
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      expect(() => verifyHubHomeSafety(snap)).not.toThrow();
+      const warnMessages = warnSpy.mock.calls.map((args) => args.join(' '));
+      expect(warnMessages.some((msg) => msg.includes('profiles'))).toBe(true);
+      expect(warnMessages.some((msg) => msg.includes('token-val-2'))).toBe(false);
+    } finally {
+      warnSpy.mockRestore();
+    }
   });
 
   it('warns (does not fail) when existing hub.db is removed during test', () => {

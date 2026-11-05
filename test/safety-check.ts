@@ -21,6 +21,11 @@ export interface HubHomeSnapshot {
   hubDbShmExists: boolean;
   /** Table names present in hub.db at snapshot time, used to report which tables changed. */
   hubDbTables: string[];
+  /**
+   * Per-table row checksums: SHA-256 of all serialised rows for each table.
+   * Used to detect INSERT/UPDATE/DELETE in existing tables and emit a warning.
+   */
+  hubDbTableChecksums: Map<string, string>;
 }
 
 // Sensitive entries: tests must never create or modify these.
@@ -88,6 +93,44 @@ export function getHubDbTables(dbPath: string): string[] {
   }
 }
 
+/**
+ * Computes a per-table checksum by serialising all rows with JSON.stringify and
+ * hashing them. This detects INSERT/UPDATE/DELETE without reading sensitive
+ * content (we hash the serialised form, never log it).
+ */
+export function getHubDbTableChecksums(dbPath: string): Map<string, string> {
+  const result = new Map<string, string>();
+  if (!fs.existsSync(dbPath)) return result;
+  let db: Database.Database | undefined;
+  try {
+    db = new Database(dbPath, { readonly: true, fileMustExist: true });
+    let tables: string[];
+    try {
+      const rows = db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name").all() as { name: string }[];
+      tables = rows.map((r) => r.name);
+    } catch { return result; }
+    for (const table of tables) {
+      try {
+        // Sort serialized row strings so row traversal order does not affect the checksum.
+        const rows = db.prepare(`SELECT * FROM "${table}"`).all();
+        const rowStrings = rows.map((r) => JSON.stringify(r)).sort();
+        const hash = crypto.createHash('sha256');
+        for (const str of rowStrings) {
+          hash.update(str);
+        }
+        result.set(table, hash.digest('hex'));
+      } catch { /* skip unreadable tables */ }
+    }
+  } catch {
+    return result;
+  } finally {
+    if (db) {
+      try { db.close(); } catch { /* ignore */ }
+    }
+  }
+  return result;
+}
+
 function getSensitiveChecksums(dir: string): Map<string, string | null> {
   const checksums = new Map<string, string | null>();
   for (const name of SENSITIVE_FILES) {
@@ -131,6 +174,7 @@ export function getHubSnapshot(dir: string): HubHomeSnapshot {
     hubDbWalExists: exists && fs.existsSync(path.join(dir, 'hub.db-wal')),
     hubDbShmExists: exists && fs.existsSync(path.join(dir, 'hub.db-shm')),
     hubDbTables: hubDbExists ? getHubDbTables(dbPath) : [],
+    hubDbTableChecksums: hubDbExists ? getHubDbTableChecksums(dbPath) : new Map(),
   };
 }
 
@@ -193,6 +237,14 @@ export function verifyHubHomeSafety(snap: HubHomeSnapshot, currentDir: string = 
           if (addedTables.length) parts.push(`added: [${addedTables.join(', ')}]`);
           if (removedTables.length) parts.push(`removed: [${removedTables.join(', ')}]`);
           console.warn(`SAFETY NET WARNING: ${currentDir} hub.db schema changed — ${parts.join('; ')}`);
+        }
+        // Compare per-table row checksums to detect INSERT/UPDATE/DELETE in existing tables.
+        const currentChecksums = getHubDbTableChecksums(dbPath);
+        const changedTables = snap.hubDbTables.filter(
+          (t) => currentChecksums.has(t) && currentChecksums.get(t) !== snap.hubDbTableChecksums.get(t),
+        );
+        if (changedTables.length) {
+          console.warn(`SAFETY NET WARNING: ${currentDir} hub.db rows changed in tables: [${changedTables.join(', ')}]`);
         }
       }
     }
@@ -303,6 +355,65 @@ function getAgentHubTempDirNames(): Set<string> {
   }
 }
 
+/**
+ * Verifies that the test environment is properly isolated from the host's real HOME.
+ * Throws a SAFETY NET VIOLATION if HOME or AGENTHUB_HOME points to the real user home
+ * or outside the designated temporary root.
+ */
+export function verifyHomeIsolation(options?: {
+  homedir?: string;
+  hubHome?: string;
+  agyHomes?: string;
+  tmpRoot?: string;
+  realHome?: string;
+}): void {
+  const tmpRoot = options?.tmpRoot ?? process.env.AGENTHUB_TEST_TMP_ROOT;
+  if (!tmpRoot) {
+    throw new Error('SAFETY NET VIOLATION: AGENTHUB_TEST_TMP_ROOT is not set');
+  }
+
+  const realHome = path.resolve(options?.realHome ?? os.userInfo().homedir);
+  const currentHome = path.resolve(options?.homedir ?? os.homedir());
+  const currentHubHome = path.resolve(options?.hubHome ?? process.env.AGENTHUB_HOME ?? '');
+  const resolvedTmpRoot = path.resolve(tmpRoot);
+
+  const isHomeInsideTmp = currentHome === resolvedTmpRoot || currentHome.startsWith(resolvedTmpRoot + path.sep);
+  if (!isHomeInsideTmp || currentHome === realHome) {
+    throw new Error(
+      `SAFETY NET VIOLATION: HOME points to real home or outside temporary root!\n` +
+      `  current: ${currentHome}\n` +
+      `  real:    ${realHome}\n` +
+      `  tmpRoot: ${resolvedTmpRoot}`,
+    );
+  }
+
+  const realHubHome = path.join(realHome, '.agenthub');
+  const isHubHomeInsideTmp = currentHubHome === resolvedTmpRoot || currentHubHome.startsWith(resolvedTmpRoot + path.sep);
+  if (!isHubHomeInsideTmp || currentHubHome === realHubHome) {
+    throw new Error(
+      `SAFETY NET VIOLATION: AGENTHUB_HOME points to real hub home or outside temporary root!\n` +
+      `  current: ${currentHubHome}\n` +
+      `  real:    ${realHubHome}\n` +
+      `  tmpRoot: ${resolvedTmpRoot}`,
+    );
+  }
+
+  const agyHomesVal = options?.agyHomes ?? process.env.AGENTHUB_AGY_HOMES;
+  if (agyHomesVal) {
+    const currentAgyHomes = path.resolve(agyHomesVal);
+    const realAgyHomes = path.join(realHome, '.agy-homes');
+    const isAgyHomesInsideTmp = currentAgyHomes === resolvedTmpRoot || currentAgyHomes.startsWith(resolvedTmpRoot + path.sep);
+    if (!isAgyHomesInsideTmp || currentAgyHomes === realAgyHomes) {
+      throw new Error(
+        `SAFETY NET VIOLATION: AGENTHUB_AGY_HOMES points to real agy homes or outside temporary root!\n` +
+        `  current: ${currentAgyHomes}\n` +
+        `  real:    ${realAgyHomes}\n` +
+        `  tmpRoot: ${resolvedTmpRoot}`,
+      );
+    }
+  }
+}
+
 export function setup({ provide }: { provide: (key: string, value: string) => void }) {
   initialTempDirNames = getAgentHubTempDirNames();
   const realHome = os.userInfo().homedir;
@@ -317,6 +428,7 @@ export function setup({ provide }: { provide: (key: string, value: string) => vo
   process.env.AGENTHUB_TEST_TMP_ROOT = testTempRoot;
   process.env.TMPDIR = testTempRoot;
   provide('agenthubTestTmpRoot', testTempRoot);
+  verifyHomeIsolation();
   initialServices = [
     path.join(realHome, '.config', 'systemd', 'user', 'agenthub.service'),
     path.join(realHome, 'Library', 'LaunchAgents', 'dev.agenthub.plist'),
@@ -335,6 +447,7 @@ export function setup({ provide }: { provide: (key: string, value: string) => vo
   initialWeb = { path: webPath, checksum: getChecksum(webPath) };
 
   return () => {
+    verifyHomeIsolation();
     if (testTempRoot) {
       try { fs.rmSync(testTempRoot, { recursive: true, force: true }); } catch { /* best effort */ }
     }

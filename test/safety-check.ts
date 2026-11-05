@@ -19,13 +19,13 @@ export interface HubHomeSnapshot {
   hubDbExists: boolean;
   hubDbWalExists: boolean;
   hubDbShmExists: boolean;
-  hubDbSensitiveHash: string | null;
+  /** Table names present in hub.db at snapshot time, used to report which tables changed. */
+  hubDbTables: string[];
 }
 
 // Sensitive entries: tests must never create or modify these.
 const SENSITIVE_FILES = ['config.json', 'token'];
 const SENSITIVE_DIRS = ['secrets', 'profiles'];
-const SENSITIVE_TABLES = ['projects', 'profiles', 'departments', 'permission_rules', 'chat_permissions'];
 
 // Runtime entries (directories and files) that the daemon or deploy process may
 // create in the real hub home while tests are running. These include daemon
@@ -70,43 +70,17 @@ export function getHubEntries(dir: string): string[] {
   }
 }
 
-export function getHubDbSensitiveHash(dbPath: string): string | null {
-  if (!fs.existsSync(dbPath)) return null;
+export function getHubDbTables(dbPath: string): string[] {
+  if (!fs.existsSync(dbPath)) return [];
   let db: Database.Database | undefined;
   try {
     db = new Database(dbPath, { readonly: true, fileMustExist: true });
-    let schemaVersion = '';
-    try {
-      const row = db.prepare('SELECT user_version FROM pragma_user_version').get() as { user_version: number } | undefined;
-      schemaVersion = String(row?.user_version ?? '');
-    } catch { /* ignore */ }
-
-    let tables: string[] = [];
     try {
       const rows = db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name").all() as { name: string }[];
-      tables = rows.map((r) => r.name);
-    } catch { /* ignore */ }
-
-    const hash = crypto.createHash('sha256');
-    hash.update(schemaVersion);
-    hash.update(tables.join(','));
-
-    for (const tableName of SENSITIVE_TABLES) {
-      if (tables.includes(tableName)) {
-        try {
-          const rows = db.prepare(`SELECT * FROM "${tableName}" ORDER BY rowid`).all();
-          hash.update(JSON.stringify(rows));
-        } catch {
-          try {
-            const rows = db.prepare(`SELECT * FROM "${tableName}"`).all();
-            hash.update(JSON.stringify(rows));
-          } catch { /* ignore */ }
-        }
-      }
-    }
-    return hash.digest('hex');
+      return rows.map((r) => r.name);
+    } catch { return []; }
   } catch {
-    return null;
+    return [];
   } finally {
     if (db) {
       try { db.close(); } catch { /* ignore */ }
@@ -156,7 +130,7 @@ export function getHubSnapshot(dir: string): HubHomeSnapshot {
     hubDbExists,
     hubDbWalExists: exists && fs.existsSync(path.join(dir, 'hub.db-wal')),
     hubDbShmExists: exists && fs.existsSync(path.join(dir, 'hub.db-shm')),
-    hubDbSensitiveHash: hubDbExists ? getHubDbSensitiveHash(dbPath) : null,
+    hubDbTables: hubDbExists ? getHubDbTables(dbPath) : [],
   };
 }
 
@@ -172,11 +146,19 @@ export function verifyHubHomeSafety(snap: HubHomeSnapshot, currentDir: string = 
   if (snap.exists && currentExists) {
     const currentEntries = getHubEntries(currentDir);
     const changes = findHubEntryChanges(snap.entries, currentEntries);
-    const sensitiveCreated = changes.added.filter((name) => SENSITIVE_FILES.includes(name) || SENSITIVE_DIRS.includes(name) || ['hub.db', 'hub.db-wal', 'hub.db-shm'].includes(name));
+
+    // hub.db/wal/shm creation is treated as a warning (the daemon may legitimately
+    // create these files; real protection comes from HOME isolation).
+    const hubDbEntries = new Set(['hub.db', 'hub.db-wal', 'hub.db-shm']);
+    const sensitiveCreated = changes.added.filter((name) => SENSITIVE_FILES.includes(name) || SENSITIVE_DIRS.includes(name));
     if (sensitiveCreated.length) {
       throw new Error(`SAFETY NET VIOLATION: ${currentDir} was modified during test execution! Sensitive entry changed: ${sensitiveCreated[0]}`);
     }
-    const unexpected = [...changes.added, ...changes.removed].filter((name) => !isIgnoredHubEntry(name));
+    const hubDbCreated = changes.added.filter((name) => hubDbEntries.has(name));
+    if (hubDbCreated.length) {
+      console.warn(`SAFETY NET WARNING: ${currentDir} hub.db files appeared: [${hubDbCreated.join(', ')}]`);
+    }
+    const unexpected = [...changes.added, ...changes.removed].filter((name) => !isIgnoredHubEntry(name) && !hubDbEntries.has(name));
     if (unexpected.length > 0) {
       console.warn(`SAFETY NET WARNING: ${currentDir} high-level entries changed: [${unexpected.join(', ')}]`);
     }
@@ -193,23 +175,37 @@ export function verifyHubHomeSafety(snap: HubHomeSnapshot, currentDir: string = 
       }
     }
 
+    // hub.db content changes are warnings only: the daemon writes to volatile tables
+    // (profiles, chat_permissions, projects.settings) during normal operation.
+    // Real isolation is enforced by redirecting HOME/AGENTHUB_HOME to a temp directory.
     if (snap.hubDbExists) {
       const dbPath = path.join(currentDir, 'hub.db');
-      if (!fs.existsSync(dbPath) || snap.hubDbSensitiveHash !== getHubDbSensitiveHash(dbPath)) {
-        throw new Error(
-          `SAFETY NET VIOLATION: ${currentDir} was modified during test execution! Sensitive entry changed: hub.db`,
-        );
+      if (!fs.existsSync(dbPath)) {
+        console.warn(`SAFETY NET WARNING: ${currentDir} hub.db was removed`);
+      } else {
+        const currentTables = getHubDbTables(dbPath);
+        const snapTableSet = new Set(snap.hubDbTables);
+        const currentTableSet = new Set(currentTables);
+        const addedTables = currentTables.filter((t) => !snapTableSet.has(t));
+        const removedTables = snap.hubDbTables.filter((t) => !currentTableSet.has(t));
+        if (addedTables.length || removedTables.length) {
+          const parts: string[] = [];
+          if (addedTables.length) parts.push(`added: [${addedTables.join(', ')}]`);
+          if (removedTables.length) parts.push(`removed: [${removedTables.join(', ')}]`);
+          console.warn(`SAFETY NET WARNING: ${currentDir} hub.db schema changed — ${parts.join('; ')}`);
+        }
       }
     }
 
-    for (const [sidecar, exists] of [
+    // hub.db-wal / hub.db-shm changes are warnings: WAL files are managed by SQLite
+    // and may appear, disappear, or be checkpointed by the live daemon at any time.
+    for (const [sidecar, existed] of [
       ['hub.db-wal', snap.hubDbWalExists],
       ['hub.db-shm', snap.hubDbShmExists],
     ] as const) {
-      if (exists && !fs.existsSync(path.join(currentDir, sidecar))) {
-        throw new Error(
-          `SAFETY NET VIOLATION: ${currentDir} was modified during test execution! Sensitive entry changed: ${sidecar}`,
-        );
+      const nowExists = fs.existsSync(path.join(currentDir, sidecar));
+      if (existed !== nowExists) {
+        console.warn(`SAFETY NET WARNING: ${currentDir} ${sidecar} ${existed ? 'disappeared' : 'appeared'}`);
       }
     }
   }

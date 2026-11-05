@@ -19,6 +19,8 @@ export interface HubHomeSnapshot {
   hubDbExists: boolean;
   hubDbWalExists: boolean;
   hubDbShmExists: boolean;
+  /** Checksums of hub.db, hub.db-wal, and hub.db-shm files at snapshot time. */
+  hubDbFileChecksums: Map<string, string | null>;
   /** Table names present in hub.db at snapshot time, used to report which tables changed. */
   hubDbTables: string[];
   /**
@@ -131,6 +133,13 @@ export function getHubDbTableChecksums(dbPath: string): Map<string, string> {
   return result;
 }
 
+function getChecksum(filePath: string): string | null {
+  if (!fs.existsSync(filePath)) return null;
+  try { return crypto.createHash('sha256').update(fs.readFileSync(filePath)).digest('hex'); } catch { return null; }
+}
+
+const HUB_DB_FILES = ['hub.db', 'hub.db-wal', 'hub.db-shm'] as const;
+
 function getSensitiveChecksums(dir: string): Map<string, string | null> {
   const checksums = new Map<string, string | null>();
   for (const name of SENSITIVE_FILES) {
@@ -165,6 +174,12 @@ export function getHubSnapshot(dir: string): HubHomeSnapshot {
   const exists = fs.existsSync(dir);
   const dbPath = path.join(dir, 'hub.db');
   const hubDbExists = exists && fs.existsSync(dbPath);
+  const hubDbFileChecksums = new Map<string, string | null>();
+  if (exists) {
+    for (const file of HUB_DB_FILES) {
+      hubDbFileChecksums.set(file, getChecksum(path.join(dir, file)));
+    }
+  }
   return {
     dir,
     exists,
@@ -173,6 +188,7 @@ export function getHubSnapshot(dir: string): HubHomeSnapshot {
     hubDbExists,
     hubDbWalExists: exists && fs.existsSync(path.join(dir, 'hub.db-wal')),
     hubDbShmExists: exists && fs.existsSync(path.join(dir, 'hub.db-shm')),
+    hubDbFileChecksums,
     hubDbTables: hubDbExists ? getHubDbTables(dbPath) : [],
     hubDbTableChecksums: hubDbExists ? getHubDbTableChecksums(dbPath) : new Map(),
   };
@@ -227,6 +243,12 @@ export function verifyHubHomeSafety(snap: HubHomeSnapshot, currentDir: string = 
       if (!fs.existsSync(dbPath)) {
         console.warn(`SAFETY NET WARNING: ${currentDir} hub.db was removed`);
       } else {
+        const originalDbChecksum = snap.hubDbFileChecksums?.get('hub.db') ?? null;
+        const currentDbChecksum = getChecksum(dbPath);
+        if (originalDbChecksum !== null && currentDbChecksum !== null && originalDbChecksum !== currentDbChecksum) {
+          console.warn(`SAFETY NET WARNING: ${currentDir} hub.db content changed`);
+        }
+
         const currentTables = getHubDbTables(dbPath);
         const snapTableSet = new Set(snap.hubDbTables);
         const currentTableSet = new Set(currentTables);
@@ -255,9 +277,16 @@ export function verifyHubHomeSafety(snap: HubHomeSnapshot, currentDir: string = 
       ['hub.db-wal', snap.hubDbWalExists],
       ['hub.db-shm', snap.hubDbShmExists],
     ] as const) {
-      const nowExists = fs.existsSync(path.join(currentDir, sidecar));
+      const sidecarPath = path.join(currentDir, sidecar);
+      const nowExists = fs.existsSync(sidecarPath);
       if (existed !== nowExists) {
         console.warn(`SAFETY NET WARNING: ${currentDir} ${sidecar} ${existed ? 'disappeared' : 'appeared'}`);
+      } else if (existed && nowExists) {
+        const originalSidecarChecksum = snap.hubDbFileChecksums?.get(sidecar) ?? null;
+        const currentSidecarChecksum = getChecksum(sidecarPath);
+        if (originalSidecarChecksum !== null && currentSidecarChecksum !== null && originalSidecarChecksum !== currentSidecarChecksum) {
+          console.warn(`SAFETY NET WARNING: ${currentDir} ${sidecar} content changed`);
+        }
       }
     }
   }
@@ -322,11 +351,6 @@ export function verifyAgyHomesSafety(snap: AgyHomesSnapshot): void {
   }
 }
 
-
-function getChecksum(filePath: string): string | null {
-  if (!fs.existsSync(filePath)) return null;
-  try { return crypto.createHash('sha256').update(fs.readFileSync(filePath)).digest('hex'); } catch { return null; }
-}
 
 function getServiceSnapshot(filePath: string): ServiceSnapshot {
   if (!fs.existsSync(filePath)) return { path: filePath, exists: false, mtime: null, checksum: null };

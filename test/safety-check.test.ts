@@ -361,8 +361,33 @@ describe('safety-check hub home comparison', () => {
     const snap = getHubSnapshot(tempDir);
     fs.rmSync(walPath);
 
-    // hub.db-wal disappearing → warn only (SQLite manages WAL files; daemon may checkpoint)
-    expect(() => verifyHubHomeSafety(snap)).not.toThrow();
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      // hub.db-wal disappearing → warn only (SQLite manages WAL files; daemon may checkpoint)
+      expect(() => verifyHubHomeSafety(snap)).not.toThrow();
+      const warnMessages = warnSpy.mock.calls.map((args) => args.join(' '));
+      expect(warnMessages.some((msg) => msg.includes('hub.db-wal'))).toBe(true);
+    } finally {
+      warnSpy.mockRestore();
+    }
+  });
+
+  it('warns (does not fail) and reports file name when existing hub.db-wal content is modified during test', () => {
+    const walPath = path.join(tempDir, 'hub.db-wal');
+    fs.writeFileSync(walPath, 'wal-content-original');
+
+    const snap = getHubSnapshot(tempDir);
+    fs.writeFileSync(walPath, 'wal-content-modified');
+
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      expect(() => verifyHubHomeSafety(snap)).not.toThrow();
+      const warnMessages = warnSpy.mock.calls.map((args) => args.join(' '));
+      expect(warnMessages.some((msg) => msg.includes('hub.db-wal') && msg.includes('content changed'))).toBe(true);
+      expect(warnMessages.some((msg) => msg.includes('wal-content'))).toBe(false);
+    } finally {
+      warnSpy.mockRestore();
+    }
   });
 
   it('warns (does not fail) when existing hub.db-shm is removed during test', () => {
@@ -372,8 +397,59 @@ describe('safety-check hub home comparison', () => {
     const snap = getHubSnapshot(tempDir);
     fs.rmSync(shmPath);
 
-    // hub.db-shm disappearing → warn only (SQLite manages SHM files; daemon may checkpoint)
-    expect(() => verifyHubHomeSafety(snap)).not.toThrow();
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      // hub.db-shm disappearing → warn only (SQLite manages SHM files; daemon may checkpoint)
+      expect(() => verifyHubHomeSafety(snap)).not.toThrow();
+      const warnMessages = warnSpy.mock.calls.map((args) => args.join(' '));
+      expect(warnMessages.some((msg) => msg.includes('hub.db-shm'))).toBe(true);
+    } finally {
+      warnSpy.mockRestore();
+    }
+  });
+
+  it('warns (does not fail) and reports file name when existing hub.db-shm content is modified during test', () => {
+    const shmPath = path.join(tempDir, 'hub.db-shm');
+    fs.writeFileSync(shmPath, 'shm-content-original');
+
+    const snap = getHubSnapshot(tempDir);
+    fs.writeFileSync(shmPath, 'shm-content-modified');
+
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      expect(() => verifyHubHomeSafety(snap)).not.toThrow();
+      const warnMessages = warnSpy.mock.calls.map((args) => args.join(' '));
+      expect(warnMessages.some((msg) => msg.includes('hub.db-shm') && msg.includes('content changed'))).toBe(true);
+      expect(warnMessages.some((msg) => msg.includes('shm-content'))).toBe(false);
+    } finally {
+      warnSpy.mockRestore();
+    }
+  });
+
+  it('warns (does not fail) and reports file name when hub.db is modified at byte level without table row changes', () => {
+    const dbPath = path.join(tempDir, 'hub.db');
+    const db = new Database(dbPath);
+    db.exec('CREATE TABLE dummy (id INTEGER PRIMARY KEY, name TEXT)');
+    db.prepare('INSERT INTO dummy (name) VALUES (?)').run('unchanged-row');
+    db.close();
+
+    const snap = getHubSnapshot(tempDir);
+
+    // Change SQLite user_version pragma: header bytes change, but schema and row data are unchanged
+    const db2 = new Database(dbPath);
+    db2.pragma('user_version = 42');
+    db2.close();
+
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      expect(() => verifyHubHomeSafety(snap)).not.toThrow();
+      const warnMessages = warnSpy.mock.calls.map((args) => args.join(' '));
+      expect(warnMessages.some((msg) => msg.includes('hub.db') && msg.includes('content changed'))).toBe(true);
+      // No table rows changed, so table-row warning should not be emitted
+      expect(warnMessages.some((msg) => msg.includes('hub.db rows changed in tables'))).toBe(false);
+    } finally {
+      warnSpy.mockRestore();
+    }
   });
 
   it('does not report violation when only directory mtime changes', () => {

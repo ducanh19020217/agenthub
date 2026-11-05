@@ -108,6 +108,17 @@ describe('safety-check hub home comparison', () => {
       }),
     ).toThrow(/SAFETY NET VIOLATION: AGENTHUB_AGY_HOMES points to real agy homes/);
 
+    // AGENTHUB_HOME unset is treated as valid (falls back to safe $HOME/.agenthub)
+    expect(() =>
+      verifyHomeIsolation({
+        homedir: safeHome,
+        hubHome: undefined,
+        agyHomes: safeAgyHomes,
+        tmpRoot,
+        realHome,
+      }),
+    ).not.toThrow();
+
     // Regression: AGENTHUB_TEST_TMP_ROOT is missing
     expect(() =>
       verifyHomeIsolation({

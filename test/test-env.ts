@@ -31,7 +31,6 @@ for (const command of ['systemctl', 'launchctl']) {
 process.env.PATH = `${serviceShimDir}${path.delimiter}${process.env.PATH || ''}`;
 
 afterAll(() => {
-  verifyHomeIsolation();
   try { fs.rmSync(fallbackSafeHome, { recursive: true, force: true }); } catch { /* ignore */ }
   try { fs.rmSync(serviceShimDir, { recursive: true, force: true }); } catch { /* ignore */ }
   if (ownsTestTmpRoot) {

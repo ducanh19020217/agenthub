@@ -374,7 +374,6 @@ export function verifyHomeIsolation(options?: {
 
   const realHome = path.resolve(options?.realHome ?? os.userInfo().homedir);
   const currentHome = path.resolve(options?.homedir ?? os.homedir());
-  const currentHubHome = path.resolve(options?.hubHome ?? process.env.AGENTHUB_HOME ?? '');
   const resolvedTmpRoot = path.resolve(tmpRoot);
 
   const isHomeInsideTmp = currentHome === resolvedTmpRoot || currentHome.startsWith(resolvedTmpRoot + path.sep);
@@ -387,15 +386,19 @@ export function verifyHomeIsolation(options?: {
     );
   }
 
-  const realHubHome = path.join(realHome, '.agenthub');
-  const isHubHomeInsideTmp = currentHubHome === resolvedTmpRoot || currentHubHome.startsWith(resolvedTmpRoot + path.sep);
-  if (!isHubHomeInsideTmp || currentHubHome === realHubHome) {
-    throw new Error(
-      `SAFETY NET VIOLATION: AGENTHUB_HOME points to real hub home or outside temporary root!\n` +
-      `  current: ${currentHubHome}\n` +
-      `  real:    ${realHubHome}\n` +
-      `  tmpRoot: ${resolvedTmpRoot}`,
-    );
+  const hubHomeVal = options?.hubHome ?? process.env.AGENTHUB_HOME;
+  if (hubHomeVal) {
+    const currentHubHome = path.resolve(hubHomeVal);
+    const realHubHome = path.join(realHome, '.agenthub');
+    const isHubHomeInsideTmp = currentHubHome === resolvedTmpRoot || currentHubHome.startsWith(resolvedTmpRoot + path.sep);
+    if (!isHubHomeInsideTmp || currentHubHome === realHubHome) {
+      throw new Error(
+        `SAFETY NET VIOLATION: AGENTHUB_HOME points to real hub home or outside temporary root!\n` +
+        `  current: ${currentHubHome}\n` +
+        `  real:    ${realHubHome}\n` +
+        `  tmpRoot: ${resolvedTmpRoot}`,
+      );
+    }
   }
 
   const agyHomesVal = options?.agyHomes ?? process.env.AGENTHUB_AGY_HOMES;

@@ -409,6 +409,36 @@ describe('OpenProjectIntakeService', () => {
     vi.useRealTimers();
   });
 
+  it('never overlaps polls of one source while a slow poll is in flight', async () => {
+    const intake = service();
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    const base = fetchFn.getMockImplementation()!;
+    fetchFn.mockImplementation(async (url: string | URL, init?: RequestInit) => {
+      if (url.toString().includes('/work_packages?')) await gate;
+      return base(url, init);
+    });
+    const listCalls = () => fetchFn.mock.calls.filter(([url]) => String(url).includes('/work_packages?')).length;
+    vi.useFakeTimers();
+    try {
+      intake.start();
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(listCalls()).toBe(1);
+      const manual = intake.sync('demo');
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(listCalls()).toBe(1);
+      release();
+      await manual;
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(listCalls()).toBe(1);
+      await vi.advanceTimersByTimeAsync(source.pollIntervalSec * 1000);
+      expect(listCalls()).toBe(2);
+    } finally {
+      intake.stop();
+      vi.useRealTimers();
+    }
+  });
+
   it('copies matching tracker ticket context into a prepared worktree only', () => {
     const worktree = path.join(home, 'worktree');
     const matching = path.join(home, 'tracker', 'demo', '42');

@@ -88,7 +88,11 @@ export interface OpenProjectClientOptions {
   apiKey: string;
   project?: string;
   fetch?: typeof globalThis.fetch;
+  /** Thời gian tối đa cho một request API (ms). Mặc định 30 giây. */
+  timeoutMs?: number;
 }
+
+export const OPENPROJECT_REQUEST_TIMEOUT_MS = 30_000;
 
 export class OpenProjectError extends Error {
   constructor(public status: number, message: string) {
@@ -111,7 +115,9 @@ export class OpenProjectClient {
     if (init.body) headers.set('Content-Type', 'application/json');
 
     const targetUrl = new URL(url, this.options.baseUrl).toString();
-    const response = await this.fetcher(targetUrl, { ...init, headers });
+    const timeout = AbortSignal.timeout(this.options.timeoutMs ?? OPENPROJECT_REQUEST_TIMEOUT_MS);
+    const signal = init.signal ? AbortSignal.any([init.signal, timeout]) : timeout;
+    const response = await this.fetcher(targetUrl, { ...init, headers, signal });
     if (!response.ok) {
       let message = `OpenProject request failed (${response.status})`;
       try {

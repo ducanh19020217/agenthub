@@ -149,6 +149,9 @@ export class OpenProjectIntakeService {
   private nextPoll = new Map<string, number>();
   private failures = new Map<string, number>();
   private initializedSources = new Set<string>();
+  /** Lượt poll đang chạy của từng nguồn; timer, sync() thủ công dùng chung để không chạy chồng. */
+  private inFlight = new Map<string, Promise<OpenProjectSyncResult>>();
+  private pollingDue = false;
 
   constructor(options: OpenProjectIntakeServiceOptions) {
     this.config = options.config;
@@ -181,7 +184,22 @@ export class OpenProjectIntakeService {
   async sync(sourceId: string): Promise<OpenProjectSyncResult> {
     const source = this.config.integrations.openproject.sources.find((item) => item.id === sourceId);
     if (!source) throw new Error(`Nguồn OpenProject không tồn tại: ${sourceId}`);
-    return this.pollSource(source);
+    return this.pollSourceOnce(source);
+  }
+
+  /**
+   * Chạy pollSource cho một nguồn, gộp các lời gọi trùng lúc vào cùng một lượt.
+   * Một lượt poll gọi 2 request/ticket tuần tự nên có thể kéo dài hơn chu kỳ timer;
+   * không gộp thì mỗi giây lại mở thêm một lượt mới và dồn request lên OpenProject.
+   */
+  private pollSourceOnce(source: OpenProjectSource): Promise<OpenProjectSyncResult> {
+    const existing = this.inFlight.get(source.id);
+    if (existing) return existing;
+    const promise = this.pollSource(source).finally(() => {
+      if (this.inFlight.get(source.id) === promise) this.inFlight.delete(source.id);
+    });
+    this.inFlight.set(source.id, promise);
+    return promise;
   }
 
   private attached(sourceId: string): { primary: ProjectRow; projects: ProjectRow[] } | null {
@@ -194,6 +212,16 @@ export class OpenProjectIntakeService {
   }
 
   private async pollDue(): Promise<void> {
+    if (this.pollingDue) return;
+    this.pollingDue = true;
+    try {
+      await this.pollDueSources();
+    } finally {
+      this.pollingDue = false;
+    }
+  }
+
+  private async pollDueSources(): Promise<void> {
     const now = this.now();
     for (const source of this.config.integrations.openproject.sources) {
       if (!this.attached(source.id)) {
@@ -204,15 +232,18 @@ export class OpenProjectIntakeService {
         continue;
       }
       if ((this.nextPoll.get(source.id) || 0) > now) continue;
+      if (this.inFlight.has(source.id)) continue;
+      // Đặt mốc trước khi poll để lượt chậm không bị timer gọi lại; tính lại theo lúc kết thúc.
+      this.nextPoll.set(source.id, now + source.pollIntervalSec * 1000);
       try {
-        await this.pollSource(source);
+        await this.pollSourceOnce(source);
         this.failures.delete(source.id);
-        this.nextPoll.set(source.id, now + source.pollIntervalSec * 1000);
+        this.nextPoll.set(source.id, this.now() + source.pollIntervalSec * 1000);
       } catch (error) {
         const failure = (this.failures.get(source.id) || 0) + 1;
         this.failures.set(source.id, failure);
         const delay = Math.min(source.pollIntervalSec * 1000 * (2 ** failure), 1800 * 1000);
-        this.nextPoll.set(source.id, now + delay);
+        this.nextPoll.set(source.id, this.now() + delay);
         this.eventBus.emit('tracker.poll_failed', undefined, { sourceId: source.id, error: error instanceof Error ? error.message : String(error), retryInSec: Math.round(delay / 1000) });
       }
     }

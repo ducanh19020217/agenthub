@@ -62,6 +62,7 @@ export class OpenProjectTimesheetService {
   private lastRun = new Map<string, string>();
   private failures = new Map<string, number>();
   private nextAttempt = new Map<string, number>();
+  private checking = false;
   constructor(private readonly options: TimesheetServiceOptions) { this.fetchFn = options.fetchFn || globalThis.fetch; this.now = options.now || (() => Date.now()); this.timerMs = options.timerMs || 60_000; }
   start(): void { if (this.timer) return; this.checkScheduled().catch(() => undefined); this.timer = setInterval(() => this.checkScheduled().catch(() => undefined), this.timerMs); this.timer.unref?.(); }
   stop(): void { if (this.timer) clearInterval(this.timer); this.timer = undefined; }
@@ -94,7 +95,16 @@ export class OpenProjectTimesheetService {
     this.source(sourceId); this.options.dayOverrideRepo?.upsert(sourceId, date, hours);
     return { sourceId, date, hours };
   }
-  async checkScheduled(): Promise<void> { const now = this.now(); const date = new Date(now); const key = formatYYYYMMDD(date); for (const source of this.options.config.integrations.openproject.sources) { const cfg = source.timesheet; if (!cfg?.enabled || (cfg.weekdaysOnly !== false && (date.getDay() === 0 || date.getDay() === 6)) || this.lastRun.get(source.id) === key) continue; const hasPosted = typeof (this.options.eventRepo as Partial<EventRepo>).hasTimesheetPosted === 'function' && this.options.eventRepo.hasTimesheetPosted(source.id, key); if (hasPosted) { this.lastRun.set(source.id, key); continue; } if ((this.nextAttempt.get(source.id) || 0) > now) continue; const [h, m] = cfg.time.split(':').map(Number); const scheduled = new Date(date); scheduled.setHours(h, m, 0, 0); if (now < scheduled.getTime()) continue; try { await this.run(source.id, key); this.lastRun.set(source.id, key); this.failures.delete(source.id); this.nextAttempt.delete(source.id); } catch { const failure = (this.failures.get(source.id) || 0) + 1; this.failures.set(source.id, failure); const delay = Math.min(source.pollIntervalSec * 1000 * (2 ** failure), 30 * 60 * 1000); this.nextAttempt.set(source.id, now + delay); } } }
+  /**
+   * Timer gọi mỗi phút nhưng một lượt run (đọc commit + ghi giờ lên OpenProject) có thể lâu hơn;
+   * lastRun chỉ được đặt khi run xong nên phải chặn lượt chồng, tránh gửi trùng request/giờ công.
+   */
+  async checkScheduled(): Promise<void> {
+    if (this.checking) return;
+    this.checking = true;
+    try { await this.checkScheduledSources(); } finally { this.checking = false; }
+  }
+  private async checkScheduledSources(): Promise<void> { const now = this.now(); const date = new Date(now); const key = formatYYYYMMDD(date); for (const source of this.options.config.integrations.openproject.sources) { const cfg = source.timesheet; if (!cfg?.enabled || (cfg.weekdaysOnly !== false && (date.getDay() === 0 || date.getDay() === 6)) || this.lastRun.get(source.id) === key) continue; const hasPosted = typeof (this.options.eventRepo as Partial<EventRepo>).hasTimesheetPosted === 'function' && this.options.eventRepo.hasTimesheetPosted(source.id, key); if (hasPosted) { this.lastRun.set(source.id, key); continue; } if ((this.nextAttempt.get(source.id) || 0) > now) continue; const [h, m] = cfg.time.split(':').map(Number); const scheduled = new Date(date); scheduled.setHours(h, m, 0, 0); if (now < scheduled.getTime()) continue; try { await this.run(source.id, key); this.lastRun.set(source.id, key); this.failures.delete(source.id); this.nextAttempt.delete(source.id); } catch { const failure = (this.failures.get(source.id) || 0) + 1; this.failures.set(source.id, failure); const delay = Math.min(source.pollIntervalSec * 1000 * (2 ** failure), 30 * 60 * 1000); this.nextAttempt.set(source.id, now + delay); } } }
   async preview(sourceId: string, date = formatYYYYMMDD(new Date(this.now())), hoursOverride?: number): Promise<TimesheetPreview> {
     const source = this.source(sourceId); const cfg = source.timesheet; const storedHours = this.options.dayOverrideRepo?.get(sourceId, date)?.hours; const dayHours = hoursOverride ?? storedHours ?? cfg?.hours ?? 8; if (!cfg) return { sourceId, date, hours: dayHours, entries: [], withoutTicket: [], missingFromDate: [], overMinimum: false };
     const weekday = new Date(`${date}T12:00:00`).getDay(); if (cfg.weekdaysOnly !== false && (weekday === 0 || weekday === 6)) return { sourceId, date, hours: dayHours, entries: [], withoutTicket: [], missingFromDate: [], overMinimum: false };

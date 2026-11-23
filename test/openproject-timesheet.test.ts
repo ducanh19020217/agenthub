@@ -113,6 +113,19 @@ describe('OpenProject timesheet service', () => {
     await service.checkScheduled(); expect(calls).toBe(2);
   });
 
+  it('does not start a second scheduled run while the first is still in flight', async () => {
+    const config = loadConfig('/tmp/agenthub-timesheet-schedule-overlap');
+    config.integrations.openproject.sources = [OpenProjectSourceSchema.parse({ id: 'op', url: 'https://op.test', project: 'demo', pollIntervalSec: 1, timesheet: { enabled: true, activityId: 7, time: '17:30' } })];
+    const now = new Date('2026-11-05T17:31:00').getTime(); let calls = 0; let release!: () => void;
+    const service = new OpenProjectTimesheetService({ config, projectRepo: {} as never, taskRepo: {} as never, runRepo: {} as never, eventRepo: {} as never, entryRepo: {} as never, eventBus: { emit: () => true }, now: () => now });
+    (service as unknown as { run: () => Promise<void> }).run = () => { calls += 1; return new Promise<void>((resolve) => { release = resolve; }); };
+    const first = service.checkScheduled();
+    await service.checkScheduled(); await service.checkScheduled();
+    expect(calls).toBe(1);
+    release(); await first;
+    await service.checkScheduled(); expect(calls).toBe(1);
+  });
+
   it('validates time and quarter-hour configuration without floating-point multipleOf errors', () => {
     expect(() => OpenProjectSourceSchema.parse({ id: 'op', url: 'https://op.test', project: 'demo', timesheet: { time: '25:00' } })).toThrow();
     expect(() => OpenProjectSourceSchema.parse({ id: 'op', url: 'https://op.test', project: 'demo', timesheet: { hours: 8.1 } })).toThrow();

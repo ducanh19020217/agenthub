@@ -63,6 +63,15 @@ describe('OpenProject Integration', () => {
   });
 
   describe('OpenProjectClient', () => {
+    it('aborts a request that hangs longer than timeoutMs', async () => {
+      const hangingFetch = vi.fn().mockImplementation((_url: string | URL, init?: RequestInit) => new Promise<Response>((_resolve, reject) => {
+        init?.signal?.addEventListener('abort', () => reject(init.signal?.reason));
+      }));
+      const client = new OpenProjectClient({ baseUrl: 'https://op.example.com', apiKey: 'k', fetch: hangingFetch as unknown as typeof fetch, timeoutMs: 20 });
+      await expect(client.me()).rejects.toThrow();
+      expect(hangingFetch).toHaveBeenCalledTimes(1);
+    });
+
     it('sets correct Authorization and Accept headers and sends JSON body', async () => {
       let capturedUrl = '';
       let capturedInit: RequestInit | undefined;

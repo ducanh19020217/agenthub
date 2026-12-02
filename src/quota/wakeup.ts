@@ -24,7 +24,7 @@ export const DEFAULT_WAKEUP_CONFIG: WakeupConfig = {
   enabled: false,
   times: ['06:00'],
   profiles: [],
-  agyModels: ['gemini-3.8-flash-low', 'claude-sonnet-4-6'],
+  agyModels: ['gemini-4-hydrogen-low', 'gemini-4-hydrogen-medium', 'gemini-4-hydrogen-high', 'gemini-4-hydrogen-xhigh'],
 };
 
 export const WAKEUP_PROMPT = 'Reply with the single word OK.';

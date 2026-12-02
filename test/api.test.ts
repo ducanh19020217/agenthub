@@ -231,8 +231,8 @@ describe('AgentHub HTTP API Endpoints', () => {
     });
     expect(getRes.statusCode).toBe(200);
     const initialConfig = JSON.parse(getRes.body);
-    expect(initialConfig.modelChainHard).toEqual(['codex:gpt-5.6-luna', 'gemini-3.8-flash-high']);
-    expect(initialConfig.modelChainEasy).toEqual(['gemini-3.8-flash-medium', 'codex:gpt-5.6-luna']);
+    expect(initialConfig.modelChainHard).toEqual(['codex:gpt-5.6-luna', 'gemini-4-hydrogen-high']);
+    expect(initialConfig.modelChainEasy).toEqual(['gemini-4-hydrogen-medium', 'codex:gpt-5.6-luna']);
     expect(initialConfig.slotsPerCodexProfile).toBe(2);
     expect(initialConfig.watchdog).toEqual({ stallMinutes: 20, waitingMinutes: 15 });
 

@@ -261,7 +261,7 @@ export const CreateTaskPage: React.FC = () => {
               value={modelChain.join(', ')}
               onChange={(e) => setModelChain(e.target.value.split(',').map((model) => model.trim()).filter(Boolean))}
               list="create-task-model-suggestions"
-              placeholder={(level === 'hard' ? config?.modelChainHard : config?.modelChainEasy)?.join(', ') || 'gemini-3.8-flash-medium, codex:gpt-5.6-luna'}
+              placeholder={(level === 'hard' ? config?.modelChainHard : config?.modelChainEasy)?.join(', ') || 'gemini-4-hydrogen-medium, codex:gpt-5.6-luna'}
               className="w-full text-sm font-mono rounded-lg border border-[var(--t-border)] bg-[var(--t-surface-2)] px-3 py-2 text-[var(--t-text)]"
             />
             <datalist id="create-task-model-suggestions">{modelSuggestions.map((model) => <option key={model} value={model} />)}</datalist>

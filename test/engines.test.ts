@@ -15,7 +15,7 @@ import {
   toTomlInlineTable,
   toTomlConfigArg,
 } from '../src/engines/index.js';
-import { getModelFamily, getModelEngine } from '../src/quota/index.js';
+import { getModelFamily, getModelEngine, isKnownModel } from '../src/quota/index.js';
 import { loadConfig } from '../src/config.js';
 
 describe('parseResetTime', () => {
@@ -52,6 +52,10 @@ describe('getModelFamily', () => {
     expect(getModelFamily('gemini-3.8-flash-high')).toBe('gemini');
   });
 
+  it('gemini-4-hydrogen-high → gemini', () => {
+    expect(getModelFamily('gemini-4-hydrogen-high')).toBe('gemini');
+  });
+
   it('codex:gpt-5.6-luna → codex', () => {
     expect(getModelFamily('codex:gpt-5.6-luna')).toBe('codex');
   });
@@ -69,6 +73,13 @@ describe('getModelEngine', () => {
   it('non-codex models → agy engine', () => {
     expect(getModelEngine('claude-opus-4-6-thinking')).toBe('agy');
     expect(getModelEngine('gemini-3.8-flash-high')).toBe('agy');
+  });
+});
+
+describe('isKnownModel', () => {
+  it('recognizes all Gemini 4 Hydrogen tiers and rejects unknown agy models', () => {
+    expect(['low', 'medium', 'high', 'xhigh'].every((tier) => isKnownModel(`gemini-4-hydrogen-${tier}`))).toBe(true);
+    expect(isKnownModel('gemini-4-hydrogen-unknown')).toBe(false);
   });
 });
 

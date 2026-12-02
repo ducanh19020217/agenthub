@@ -16,6 +16,11 @@ describe('ModelBadge component and helpers', () => {
       expect(formatModelName('gemini-3.8-flash-low')).toBe('Gemini Flash · low');
     });
 
+    it('formats Gemini 4 Hydrogen tiers with the Hydrogen label', () => {
+      expect(formatModelName('gemini-4-hydrogen-high')).toBe('Gemini 4 Hydrogen · high');
+      expect(formatModelName('gemini-4-hydrogen-xhigh')).toBe('Gemini 4 Hydrogen · xhigh');
+    });
+
     it('formats codex:gpt-5.6-luna to Codex Luna', () => {
       expect(formatModelName('codex:gpt-5.6-luna')).toBe('Codex Luna');
     });

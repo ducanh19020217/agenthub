@@ -18,6 +18,8 @@ export function formatModelName(model?: string | null, engine?: string | null): 
   if (m === 'gemini-3.8-flash-high') return 'Gemini Flash · high';
   if (m === 'gemini-3.8-flash-medium') return 'Gemini Flash · medium';
   if (m === 'gemini-3.8-flash-low') return 'Gemini Flash · low';
+  const hydrogenMatch = m.match(/^gemini-4-hydrogen-(low|medium|high|xhigh)$/);
+  if (hydrogenMatch) return `Gemini 4 Hydrogen · ${hydrogenMatch[1]}`;
   if (m === 'codex:gpt-5.6-luna' || m === 'gpt-5.6-luna') return 'Codex Luna';
 
   // General regex for other gemini flash variants if present

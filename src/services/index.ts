@@ -94,7 +94,7 @@ import { writeTicketDirectory } from '../integrations/openproject/ticket.js';
 
 const execFileAsync = promisify(execFile);
 const CODEX_EMAIL_RECHECK_MS = 10 * 60 * 1000;
-const ESCALATION_MODEL = 'claude-opus-4-6-thinking';
+const ESCALATION_MODEL = 'gemini-4-hydrogen-xhigh';
 
 
 function apiProject(project: ProjectRow, hubHome?: string, ciRepo?: CiRepo): ProjectRow {
@@ -267,6 +267,10 @@ export const VALID_AGY_MODELS = new Set([
   'gemini-3.8-flash-high',
   'gemini-3.8-flash-medium',
   'gemini-3.8-flash-low',
+  'gemini-4-hydrogen-low',
+  'gemini-4-hydrogen-medium',
+  'gemini-4-hydrogen-high',
+  'gemini-4-hydrogen-xhigh',
   'claude-sonnet-4-6',
   'claude-opus-4-6-thinking',
   'gpt-oss-120b-medium',

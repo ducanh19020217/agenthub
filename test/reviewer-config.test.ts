@@ -85,6 +85,10 @@ describe('reviewer order configuration', () => {
   it('validates modelValidator and reviewerModelValidator with engine rules', () => {
     // modelValidator
     expect(modelValidator.safeParse('gemini-3.8-flash-high').success).toBe(true);
+    expect(modelValidator.safeParse('gemini-4-hydrogen-low').success).toBe(true);
+    expect(modelValidator.safeParse('gemini-4-hydrogen-medium').success).toBe(true);
+    expect(modelValidator.safeParse('gemini-4-hydrogen-high').success).toBe(true);
+    expect(modelValidator.safeParse('gemini-4-hydrogen-xhigh').success).toBe(true);
     expect(modelValidator.safeParse('claude-sonnet-4-6').success).toBe(true);
     expect(modelValidator.safeParse('codex:gpt-5.6-luna').success).toBe(true);
     expect(modelValidator.safeParse('codex:gpt-4o').success).toBe(true);

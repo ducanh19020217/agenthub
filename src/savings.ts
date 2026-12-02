@@ -514,7 +514,7 @@ export class SavingsService {
         title: task.title,
         projectId: task.projectId,
         status: task.status,
-        model: lastModel || (task.level === 'hard' ? 'gemini-3.8-flash-high' : 'gemini-3.8-flash-medium'),
+        model: lastModel || (task.level === 'hard' ? 'gemini-4-hydrogen-high' : 'gemini-4-hydrogen-medium'),
         engine: lastEngine || 'agy',
         linesAdded: taskLinesAdded,
         linesDeleted: taskLinesDeleted,

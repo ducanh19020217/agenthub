@@ -1503,7 +1503,7 @@ describe('Codex reviewer failover lifecycle', () => {
       if (round <= 2) {
         // Back in the queue; the same tick may already mark it waiting for a free account.
         expect(['queued', 'waiting_quota']).toContain(task.status);
-        expect(JSON.parse(task.modelChain!)[0]).toBe('claude-opus-4-6-thinking');
+        expect(JSON.parse(task.modelChain!)[0]).toBe('gemini-4-hydrogen-xhigh');
       } else {
         expect(task.status).toBe('blocked');
       }
@@ -1812,7 +1812,7 @@ describe('Quota → profile marked → task runs on another profile', () => {
     expect(failover).toBeDefined();
     const payload = JSON.parse(failover!.payload);
     expect(payload.from).toEqual({ profile: 'p1', model: 'gemini-3.8-flash-medium', engine: 'agy' });
-    expect(payload.to).toEqual({ profile: 'p2', model: 'gemini-3.8-flash-medium', engine: 'agy' });
+    expect(payload.to).toEqual({ profile: 'p2', model: 'gemini-4-hydrogen-medium', engine: 'agy' });
     expect(payload.reason).toContain('quota exhausted on agy/gemini-3.8-flash-medium');
     expect(payload.worktreePath).toBe(worktreePath);
     expect(payload.runId).toBe('quota-run');
@@ -3939,7 +3939,7 @@ describe('Env file generation', () => {
 
     const runs = runRepo.getByTask('test-project/hard-t1');
     expect(runs.length).toBe(1);
-    expect(runs[0].model).toBe('gemini-3.8-flash-high');
+    expect(runs[0].model).toBe('gemini-4-hydrogen-high');
 
     scheduler.stop();
   });

@@ -278,7 +278,7 @@ function isContentReview(by: string | undefined, source: ReviewSource): boolean 
 
 /** Times an arbiter rejection sends a task back before it is blocked for a person. */
 const ARBITER_ROUNDS = 2;
-const ARBITER_RETRY_MODEL = 'claude-opus-4-6-thinking';
+const ARBITER_RETRY_MODEL = 'gemini-4-hydrogen-xhigh';
 const REVIEWER_CRASH_BACKOFF_MS = 60_000;
 const REVIEWER_LOCK_BACKOFF_MS = 10_000;
 const DIRTY_WORKTREE_RECHECK_MS = 30 * 60 * 1000;

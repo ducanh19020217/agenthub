@@ -261,7 +261,7 @@ describe('Daemon and server shutdown', () => {
       id: 'run-1',
       taskId: 'testproj/task-1',
       engine: 'agy',
-      model: 'gemini-3.8-flash-high',
+      model: 'gemini-4-hydrogen-high',
       profileName: 'profile-1',
       pid: process.pid,
     });
@@ -303,7 +303,7 @@ describe('Daemon and server shutdown', () => {
       id: 'run-rev-1',
       taskId: 'testproj/task-3',
       engine: 'agy',
-      model: 'gemini-3.8-flash-high',
+      model: 'gemini-4-hydrogen-high',
       profileName: 'profile-1',
       pid: process.pid,
       kind: 'reviewer',
@@ -417,7 +417,7 @@ describe('Daemon and server shutdown', () => {
       body: 'Do work',
       status: 'queued',
       level: 'easy',
-      modelChain: JSON.stringify(['gemini-3.8-flash-high']),
+      modelChain: JSON.stringify(['gemini-4-hydrogen-high']),
     });
     initCtx.taskRepo.update('resumeproj/t-resume', { resume: 1 });
     initCtx.scheduler.stop();

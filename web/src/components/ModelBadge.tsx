@@ -15,6 +15,7 @@ export function formatModelName(model?: string | null, engine?: string | null): 
   }
 
   const m = model!;
+  // Model agy đã ngừng: giữ nhãn để hiển thị lịch sử các lượt chạy cũ.
   if (m === 'gemini-3.8-flash-high') return 'Gemini Flash · high';
   if (m === 'gemini-3.8-flash-medium') return 'Gemini Flash · medium';
   if (m === 'gemini-3.8-flash-low') return 'Gemini Flash · low';

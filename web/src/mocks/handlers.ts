@@ -59,9 +59,9 @@ let mockProfiles: Profile[] = [
     quotaMarks: [
       {
         profileName: 'chinh',
-        family: 'gemini-3.8-flash',
+        family: 'gemini-4-hydrogen',
         until: Math.floor(Date.now() / 1000) + 1800,
-        reason: 'RESOURCE_EXHAUSTED: Quota exceeded for model gemini-3.8-flash',
+        reason: 'RESOURCE_EXHAUSTED: Quota exceeded for model gemini-4-hydrogen',
       },
     ],
   },
@@ -92,7 +92,7 @@ let mockProfiles: Profile[] = [
     quotaMarks: [
       {
         profileName: 'g2',
-        family: 'gemini-3.8-flash-high',
+        family: 'gemini-4-hydrogen-high',
         until: Math.floor(Date.now() / 1000) + 3600,
         reason: 'Daily token quota reached',
       },
@@ -209,7 +209,7 @@ let mockTasks: TaskDetail[] = [
         id: 'run-a0-1',
         taskId: 'agenthub~a0-core',
         engine: 'agy',
-        model: 'claude-opus-4-6-thinking',
+        model: 'gemini-4-hydrogen-xhigh',
         profileName: 'chinh',
         startedAt: '2026-10-14 08:00:00',
         endedAt: '2026-10-14 08:45:00',
@@ -236,7 +236,7 @@ let mockTasks: TaskDetail[] = [
         id: 'run-a1-1',
         taskId: 'agenthub~a1-api',
         engine: 'agy',
-        model: 'claude-opus-4-6-thinking',
+        model: 'gemini-4-hydrogen-xhigh',
         profileName: 'chinh',
         startedAt: new Date(Date.now() - 35 * 60 * 1000).toISOString(),
         outcome: null,
@@ -271,7 +271,7 @@ let mockTasks: TaskDetail[] = [
         id: 'run-a2-1',
         taskId: 'agenthub~a2-web',
         engine: 'agy',
-        model: 'gemini-3.8-flash-high',
+        model: 'gemini-4-hydrogen-high',
         profileName: 'g1',
         startedAt: '2026-10-15 09:30:00',
         endedAt: '2026-10-15 11:30:00',
@@ -314,7 +314,7 @@ let mockTasks: TaskDetail[] = [
         id: 'run-iot-1',
         taskId: 'xfarm~iot-sync',
         engine: 'agy',
-        model: 'gemini-3.8-flash',
+        model: 'gemini-4-hydrogen',
         profileName: 'chinh',
         startedAt: '2026-10-15 10:15:00',
         endedAt: '2026-10-15 10:20:00',
@@ -369,7 +369,7 @@ let mockTasks: TaskDetail[] = [
         id: 'run-sms-1',
         taskId: 'xfarm~auth-sms',
         engine: 'agy',
-        model: 'gemini-3.8-flash',
+        model: 'gemini-4-hydrogen',
         profileName: 'g2',
         startedAt: '2026-10-15 08:10:00',
         endedAt: '2026-10-15 08:35:00',
@@ -397,16 +397,16 @@ let mockTasks: TaskDetail[] = [
 ];
 
 let mockConfig: SystemConfig = {
-  modelChainHard: ['codex:gpt-5.6-luna', 'gemini-3.8-flash-high'],
-  modelChainEasy: ['gemini-3.8-flash-medium', 'codex:gpt-5.6-luna'],
+  modelChainHard: ['codex:gpt-5.6-luna', 'gemini-4-hydrogen-high'],
+  modelChainEasy: ['gemini-4-hydrogen-medium', 'codex:gpt-5.6-luna'],
   defaultTimeout: 10800,
   slotsPerAgyProfile: 2,
   slotsPerCodexProfile: 2,
   watchdog: { stallMinutes: 8, waitingMinutes: 5 },
   stall: { noCommitMin: 45, loopThreshold: 6 },
   modelChains: {
-    hard: ['codex:gpt-5.6-luna', 'gemini-3.8-flash-high'],
-    easy: ['gemini-3.8-flash-medium', 'codex:gpt-5.6-luna'],
+    hard: ['codex:gpt-5.6-luna', 'gemini-4-hydrogen-high'],
+    easy: ['gemini-4-hydrogen-medium', 'codex:gpt-5.6-luna'],
   },
   runTimeoutHours: 3,
   chat: {
@@ -485,14 +485,14 @@ let mockEvents: EventItem[] = [
     ts: '2026-10-15 09:15:00',
     type: 'task.started',
     taskId: 'agenthub~a1-api',
-    payload: { worker: 'chinh', model: 'claude-opus-4-6-thinking' },
+    payload: { worker: 'chinh', model: 'gemini-4-hydrogen-xhigh' },
   },
   {
     id: 102,
     ts: '2026-10-15 10:20:00',
     type: 'quota.marked',
     taskId: 'xfarm~iot-sync',
-    payload: { profile: 'chinh', family: 'gemini-3.8-flash', duration: 1800 },
+    payload: { profile: 'chinh', family: 'gemini-4-hydrogen', duration: 1800 },
   },
   {
     id: 103,
@@ -568,7 +568,7 @@ export const handlers = [
           taskId: t.id,
           runId: lastRun?.id || 'run-1',
           profileName: lastRun?.profileName || 'chinh',
-          model: lastRun?.model || 'claude-opus-4-6-thinking',
+          model: lastRun?.model || 'gemini-4-hydrogen-xhigh',
           engine: lastRun?.engine || 'agy',
           startedAt,
           elapsedMs: Date.now() - parseApiTime(startedAt),
@@ -1175,7 +1175,7 @@ export const handlers = [
     }
     const taskId = String(params.id || '');
     const sampleLog = `[2026-10-15 11:20:00] [agenthub] Khởi động worker cho task ${taskId}
-[2026-10-15 11:20:02] [worker] Engine: agy, Model: claude-opus-4-6-thinking, Profile: chinh
+[2026-10-15 11:20:02] [worker] Engine: agy, Model: gemini-4-hydrogen-xhigh, Profile: chinh
 [2026-10-15 11:20:05] [git] Checkout worktree tại ~/.agenthub/worktrees/${taskId}
 [2026-10-15 11:20:10] [exec] Đọc hướng dẫn từ docs/tasks/${taskId.split('~')[1] || taskId}.md
 [2026-10-15 11:20:25] [worker] Đang phân tích mã nguồn và thiết kế giải pháp...
@@ -1247,7 +1247,7 @@ export const handlers = [
       return HttpResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
     return HttpResponse.json({
-      suggestions: ['codex:gpt-5.6-luna', 'gemini-3.8-flash-high', 'gemini-3.8-flash-medium'],
+      suggestions: ['codex:gpt-5.6-luna', 'gemini-4-hydrogen-high', 'gemini-4-hydrogen-medium'],
       configured: [...new Set([...mockConfig.modelChainHard, ...mockConfig.modelChainEasy])],
     });
   }),
@@ -1258,7 +1258,7 @@ export const handlers = [
       return HttpResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
     return HttpResponse.json({
-      suggestions: ['codex:gpt-5.6-luna', 'gemini-3.8-flash-high', 'gemini-3.8-flash-medium'],
+      suggestions: ['codex:gpt-5.6-luna', 'gemini-4-hydrogen-high', 'gemini-4-hydrogen-medium'],
       configured: [...new Set([...mockConfig.modelChainHard, ...mockConfig.modelChainEasy])],
     });
   }),

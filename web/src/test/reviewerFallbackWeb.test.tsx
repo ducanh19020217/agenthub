@@ -45,8 +45,8 @@ describe('Reviewer Fallback Web Controls & Badges (b8-claude-review-fallback)', 
   describe('1. SettingsPage Review section', () => {
     beforeEach(() => {
       vi.spyOn(client, 'getConfig').mockResolvedValue({
-        modelChainHard: ['gemini-3.8-flash-high'],
-        modelChainEasy: ['gemini-3.8-flash-medium'],
+        modelChainHard: ['gemini-4-hydrogen-high'],
+        modelChainEasy: ['gemini-4-hydrogen-medium'],
         defaultTimeout: 10800,
         chat: { claudeBin: 'claude', allowFullMode: false, maxConcurrent: 2, model: 'sonnet' },
         reviewer: {

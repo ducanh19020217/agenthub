@@ -229,7 +229,7 @@ describe('AgentHub MCP Server Tools', () => {
       pid: 1234,
       pidStart: 1234,
       profileName: 'g2',
-      model: 'gemini-3.8-flash-high',
+      model: 'gemini-4-hydrogen-high',
       engine: { id: 'agy' } as unknown as Engine,
       startTime: Date.now() - 60000,
       timeoutMs: 3600000,
@@ -243,7 +243,7 @@ describe('AgentHub MCP Server Tools', () => {
 
     expect(res.content[0].text).toContain('Đang chạy 1');
     expect(res.content[0].text).toContain(
-      '- proj/task-1 (Tích hợp thanh toán trực tuyến) [running] gemini-3.8-flash-high@g2',
+      '- proj/task-1 (Tích hợp thanh toán trực tuyến) [running] gemini-4-hydrogen-high@g2',
     );
   });
 
@@ -374,6 +374,8 @@ describe('AgentHub MCP Server Tools', () => {
     expect(profWithReasonRes.content[0].text).toContain('(tạm loại hồ sơ sau 2 crash liên tiếp)');
     expect(profWithReasonRes.content[0].text).toContain('[tạm loại hồ sơ sau 2 crash liên tiếp]');
 
+    // agy chỉ còn model Gemini: cần một hồ sơ còn quota để hub_status báo "Vẫn chạy" kèm lý do tạm nghỉ.
+    ctx.profileRepo.upsert({ name: 'p3', engine: 'agy', kind: 'isolated', enabled: 1, email: 'p3@example.com' });
     const statusWithReasonRes = (await client.callTool({ name: 'hub_status', arguments: {} })) as {
       content: Array<{ type: string; text: string }>;
     };
@@ -455,7 +457,7 @@ describe('AgentHub MCP Server Tools', () => {
         id: 'proj-update/t1',
         title: 'Updated Title',
         level: 'hard',
-        modelChain: ['gemini-3.8-flash-high'],
+        modelChain: ['gemini-4-hydrogen-high'],
         appendBody: '\nAppended detail',
       },
     })) as { content: Array<{ type: string; text: string }> };
@@ -465,7 +467,7 @@ describe('AgentHub MCP Server Tools', () => {
     const updated = ctx.taskRepo.get('proj-update/t1');
     expect(updated?.title).toBe('Updated Title');
     expect(updated?.level).toBe('hard');
-    expect(updated?.modelChain).toBe(JSON.stringify(['gemini-3.8-flash-high']));
+    expect(updated?.modelChain).toBe(JSON.stringify(['gemini-4-hydrogen-high']));
     expect(updated?.body).toBe('Original Body\nAppended detail');
   });
 

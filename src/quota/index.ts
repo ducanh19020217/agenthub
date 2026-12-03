@@ -1,5 +1,6 @@
 import { QuotaMarkRepo, ProfileRepo } from '../db/index.js';
 import { sameAccount } from '../profiles/account.js';
+import { currentAgyModels } from '../models.js';
 import {
   RunnableCapacityEntry,
   QuotaCapacitySnapshot,
@@ -77,7 +78,7 @@ export class QuotaService {
    * This is deliberately independent of a particular quota event: consumers
    * must answer “can anything run?” rather than “is this family exhausted?”.
    */
-  runnableCapacity(models: string[] = [...KNOWN_AGY_MODELS, 'codex:gpt-5.6-luna'], now = Math.floor(Date.now() / 1000)): RunnableCapacityEntry[] {
+  runnableCapacity(models: string[] = [...currentAgyModels(), 'codex:gpt-5.6-luna'], now = Math.floor(Date.now() / 1000)): RunnableCapacityEntry[] {
     const profiles = this.profileRepo.getEnabled().filter((profile) => !profile.authState || profile.authState === 'ok');
     const activeMarks = this.quotaMarkRepo.getActive(now);
     return models.flatMap((model) => {
@@ -91,7 +92,7 @@ export class QuotaService {
 
   /** Central quota state used by notification, digest and status consumers. */
   capacitySnapshot(models?: string[], now = Math.floor(Date.now() / 1000)): QuotaCapacitySnapshot {
-    const candidates = models || [...KNOWN_AGY_MODELS, 'codex:gpt-5.6-luna'];
+    const candidates = models || [...currentAgyModels(), 'codex:gpt-5.6-luna'];
     const runnable = this.runnableCapacity(candidates, now);
     const marks = this.quotaMarkRepo.getActive(now);
     const eligibleProfiles = new Map(
@@ -135,10 +136,8 @@ export class QuotaService {
 
 /**
  * Get model family from a model string.
- * "claude-opus-4-6-thinking" → "claude"
- * "gemini-3.8-flash-high" → "gemini"
+ * "gemini-4-hydrogen-high" → "gemini"
  * "codex:gpt-5.6-luna" → "codex"
- * "gpt-oss-120b-medium" → "gpt"
  */
 export function getModelFamily(model: string): string {
   if (model.startsWith('codex:')) return 'codex';
@@ -154,21 +153,8 @@ export function getModelEngine(model: string): 'agy' | 'codex' {
   return model.startsWith('codex:') ? 'codex' : 'agy';
 }
 
-const KNOWN_AGY_MODELS = new Set([
-  'gemini-3.8-flash-high',
-  'gemini-3.8-flash-medium',
-  'gemini-3.8-flash-low',
-  'gemini-4-hydrogen-low',
-  'gemini-4-hydrogen-medium',
-  'gemini-4-hydrogen-high',
-  'gemini-4-hydrogen-xhigh',
-  'claude-sonnet-4-6',
-  'claude-opus-4-6-thinking',
-  'gpt-oss-120b-medium',
-]);
-
 /** Task model chains intentionally allow custom strings, but the scheduler
  * must not treat an unknown string as an agy model and wait forever. */
 export function isKnownModel(model: string): boolean {
-  return model.startsWith('codex:') ? model.length > 6 : KNOWN_AGY_MODELS.has(model);
+  return model.startsWith('codex:') ? model.length > 6 : currentAgyModels().includes(model);
 }

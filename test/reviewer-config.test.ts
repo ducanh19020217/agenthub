@@ -52,7 +52,7 @@ describe('reviewer order configuration', () => {
 
     // Invalid Claude models
     expect(ReviewerOrderItemSchema.safeParse({ engine: 'claude', model: 'gpt-5.6-luna', profiles: [] }).success).toBe(false);
-    expect(ReviewerOrderItemSchema.safeParse({ engine: 'claude', model: 'gemini-3.8-flash-high', profiles: [] }).success).toBe(false);
+    expect(ReviewerOrderItemSchema.safeParse({ engine: 'claude', model: 'gemini-4-hydrogen-high', profiles: [] }).success).toBe(false);
     expect(ReviewerOrderItemSchema.safeParse({ engine: 'claude', model: 'claude:', profiles: [] }).success).toBe(false);
 
     // Valid Codex models
@@ -84,12 +84,14 @@ describe('reviewer order configuration', () => {
 
   it('validates modelValidator and reviewerModelValidator with engine rules', () => {
     // modelValidator
-    expect(modelValidator.safeParse('gemini-3.8-flash-high').success).toBe(true);
+    expect(modelValidator.safeParse('gemini-4-hydrogen-high').success).toBe(true);
     expect(modelValidator.safeParse('gemini-4-hydrogen-low').success).toBe(true);
     expect(modelValidator.safeParse('gemini-4-hydrogen-medium').success).toBe(true);
     expect(modelValidator.safeParse('gemini-4-hydrogen-high').success).toBe(true);
     expect(modelValidator.safeParse('gemini-4-hydrogen-xhigh').success).toBe(true);
-    expect(modelValidator.safeParse('claude-sonnet-4-6').success).toBe(true);
+    // Model agy đã ngừng (không còn trong `agy models`) bị từ chối.
+    expect(modelValidator.safeParse('claude-sonnet-4-6').success).toBe(false);
+    expect(modelValidator.safeParse('gemini-3.8-flash-high').success).toBe(false);
     expect(modelValidator.safeParse('codex:gpt-5.6-luna').success).toBe(true);
     expect(modelValidator.safeParse('codex:gpt-4o').success).toBe(true);
     expect(modelValidator.safeParse('codex:x').success).toBe(false);
@@ -107,7 +109,7 @@ describe('reviewer order configuration', () => {
     expect(reviewerModelValidator.safeParse('claude-sonnet-4-6').success).toBe(true);
     expect(reviewerModelValidator.safeParse('codex:x').success).toBe(false);
     expect(reviewerModelValidator.safeParse('claude:x').success).toBe(false);
-    expect(reviewerModelValidator.safeParse('gemini-3.8-flash-high').success).toBe(false);
+    expect(reviewerModelValidator.safeParse('gemini-4-hydrogen-high').success).toBe(false);
     expect(reviewerModelValidator.safeParse('').success).toBe(false);
   });
 });

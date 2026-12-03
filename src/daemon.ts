@@ -70,6 +70,7 @@ import { PerfCollector } from './perf.js';
 import { pruneNodeModulesCache } from './cache.js';
 import { cleanupStaleAgentHubTempDirs } from './temp-cleanup.js';
 import { getOrCreateToken } from './auth.js';
+import { refreshAgyModels } from './models.js';
 
 export interface DaemonContext {
   config: AgentHubConfig;
@@ -613,6 +614,8 @@ export async function startDaemon(
 
   // Register profiles on startup
   ctx.profileService.registerAll();
+  // Refresh asynchronously so daemon startup and API requests are never blocked.
+  void refreshAgyModels();
   // Claude /usage opens the real Claude Code CLI; never do that from the test suite.
   if (!process.env.VITEST) {
     ctx.usageService.configureClaude({

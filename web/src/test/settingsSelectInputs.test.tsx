@@ -187,8 +187,10 @@ describe('Settings Select Inputs and Sortable Lists (f-settings-select-inputs)',
     });
 
     it('validates worker model syntax consistently with backend modelValidator', () => {
-      expect(validateModelSyntax('gemini-3.8-flash-high', (k) => k)).toBeNull();
-      expect(validateModelSyntax('claude-sonnet-4-6', (k) => k)).toBeNull();
+      expect(validateModelSyntax('gemini-4-hydrogen-high', (k) => k)).toBeNull();
+      // Model agy đã ngừng không còn hợp lệ.
+      expect(validateModelSyntax('gemini-3.8-flash-high', (k) => k)).toBe('settings.invalidModelSyntax');
+      expect(validateModelSyntax('claude-sonnet-4-6', (k) => k)).toBe('settings.invalidModelSyntax');
       expect(validateModelSyntax('codex:gpt-5.6-luna', (k) => k)).toBeNull();
       expect(validateModelSyntax('codex:gpt-4o', (k) => k)).toBeNull();
       expect(validateModelSyntax('codex:x', (k) => k)).toBe('settings.invalidModelSyntax');
@@ -299,12 +301,12 @@ describe('Settings Select Inputs and Sortable Lists (f-settings-select-inputs)',
         { name: 'claude-main', engine: 'claude', kind: 'isolated', home: '/home/claude', email: null, enabled: 1 } as any,
       ]);
       vi.spyOn(client, 'getModelOptions').mockResolvedValue({
-        suggestions: ['gemini-3.8-flash-high', 'codex:gpt-5.6-luna', 'sonnet'],
+        suggestions: ['gemini-4-hydrogen-high', 'codex:gpt-5.6-luna', 'sonnet'],
         configured: ['sonnet', 'opus'],
       });
       vi.spyOn(client, 'getConfig').mockResolvedValue({
-        modelChainHard: ['gemini-3.8-flash-high', 'codex:gpt-5.6-luna'],
-        modelChainEasy: ['gemini-3.8-flash-medium'],
+        modelChainHard: ['gemini-4-hydrogen-high', 'codex:gpt-5.6-luna'],
+        modelChainEasy: ['gemini-4-hydrogen-medium'],
         defaultTimeout: 10800,
         chat: { claudeBin: 'claude', allowFullMode: false, maxConcurrent: 2, model: 'sonnet', models: ['opus', 'sonnet', 'haiku'] },
         reviewer: {
@@ -341,7 +343,7 @@ describe('Settings Select Inputs and Sortable Lists (f-settings-select-inputs)',
         expect(screen.getByTestId('reviewer-order')).toBeInTheDocument();
       });
 
-      expect(screen.getAllByText('gemini-3.8-flash-high').length).toBeGreaterThan(0);
+      expect(screen.getAllByText('gemini-4-hydrogen-high').length).toBeGreaterThan(0);
       expect(screen.getAllByText('codex:gpt-5.6-luna').length).toBeGreaterThan(0);
     });
 
@@ -371,7 +373,7 @@ describe('Settings Select Inputs and Sortable Lists (f-settings-select-inputs)',
         expect(updateSpy).toHaveBeenCalled();
       });
       const payload = updateSpy.mock.calls[0][0];
-      expect(payload.modelChainHard).toEqual(['gemini-3.8-flash-high', 'codex:gpt-5.6-luna']);
+      expect(payload.modelChainHard).toEqual(['gemini-4-hydrogen-high', 'codex:gpt-5.6-luna']);
       expect(payload.reviewer?.order?.[0]?.model).toBe('codex:gpt-5.6-luna');
     });
 
@@ -380,8 +382,8 @@ describe('Settings Select Inputs and Sortable Lists (f-settings-select-inputs)',
         { name: 'claude-active', engine: 'claude', kind: 'isolated', home: '/home/claude', email: null, enabled: 1 } as any,
       ]);
       vi.spyOn(client, 'getConfig').mockResolvedValue({
-        modelChainHard: ['gemini-3.8-flash-high'],
-        modelChainEasy: ['gemini-3.8-flash-medium'],
+        modelChainHard: ['gemini-4-hydrogen-high'],
+        modelChainEasy: ['gemini-4-hydrogen-medium'],
         chat: { model: 'sonnet', models: ['sonnet', 'opus'] },
         reviewer: {
           model: 'codex:gpt-5.6-luna',
@@ -421,8 +423,8 @@ describe('Settings Select Inputs and Sortable Lists (f-settings-select-inputs)',
         { name: 'codex-active', engine: 'codex', kind: 'isolated', home: '/home/codex', email: null, enabled: 1 } as any,
       ]);
       vi.spyOn(client, 'getConfig').mockResolvedValue({
-        modelChainHard: ['gemini-3.8-flash-high'],
-        modelChainEasy: ['gemini-3.8-flash-medium'],
+        modelChainHard: ['gemini-4-hydrogen-high'],
+        modelChainEasy: ['gemini-4-hydrogen-medium'],
         brain: {
           engine: 'codex',
           codexProfile: 'codex-archived-legacy',
@@ -475,8 +477,8 @@ describe('Settings Select Inputs and Sortable Lists (f-settings-select-inputs)',
         { name: 'claude-current', engine: 'claude', kind: 'isolated', home: '/home/claude', email: null, enabled: 1 } as any,
       ]);
       vi.spyOn(client, 'getConfig').mockResolvedValue({
-        modelChainHard: ['gemini-3.8-flash-high'],
-        modelChainEasy: ['gemini-3.8-flash-medium'],
+        modelChainHard: ['gemini-4-hydrogen-high'],
+        modelChainEasy: ['gemini-4-hydrogen-medium'],
         brain: {
           mode: 'suggest',
           digest: { enabled: true, time: '18:00' },

@@ -40,6 +40,7 @@ import { CollapsibleList } from '../components/CollapsibleList';
 import { formatEventType, formatReason, formatReviewWaitingReason } from '../utils/events';
 import { Pagination } from '../components/ui/Pagination';
 import { getReviewerEngine } from '../utils/reviewer';
+import { DEFAULT_VALID_MODELS } from '../utils/models';
 import { autoMergeReasonKey } from '../utils/autoMerge';
 import {
   ArrowLeft,
@@ -64,19 +65,7 @@ import {
   GitFork,
 } from 'lucide-react';
 
-const VALID_MODELS = [
-  'gemini-3.8-flash-high',
-  'gemini-3.8-flash-medium',
-  'gemini-3.8-flash-low',
-  'gemini-4-hydrogen-low',
-  'gemini-4-hydrogen-medium',
-  'gemini-4-hydrogen-high',
-  'gemini-4-hydrogen-xhigh',
-  'claude-sonnet-4-6',
-  'claude-opus-4-6-thinking',
-  'codex:gpt-5.6-luna',
-  'gpt-oss-120b-medium',
-];
+const VALID_MODELS = DEFAULT_VALID_MODELS;
 
 export const TaskDetailPage: React.FC = () => {
   const { t, locale } = useLocale();

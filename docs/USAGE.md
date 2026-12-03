@@ -42,7 +42,7 @@ Sau khi đăng nhập thành công trên trình duyệt:
 - AgentHub sẽ tự động đọc email từ file log và cập nhật vào danh sách hồ sơ trên dashboard.
 
 ### 1.4 Kiểm tra tình trạng tài khoản (Check profile)
-- Trên dashboard: bấm nút **Check** bên cạnh tài khoản để gửi lệnh thử nghiệm nhanh (`gemini-3.8-flash-low`).
+- Trên dashboard: bấm nút **Check** bên cạnh tài khoản để gửi lệnh thử nghiệm nhanh (`gemini-4-hydrogen-low`).
 - Qua CLI: chạy `agenthub profile check <tên_hồ_sơ>` hoặc `agenthub profile check` (kiểm tra tất cả).
 
 ---

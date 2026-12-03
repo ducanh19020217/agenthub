@@ -76,6 +76,7 @@ import type { TelegramBotService } from '../telegram.js';
 import { ReviewChainSchema, isAutomatedStep, parseReviewChain, type ReviewChainStep } from '../review-chain.js';
 import { isAutoReviewer } from '../reviewer.js';
 import { isKnownModel } from '../quota/index.js';
+import { currentAgyModels, isSupportedAgyModel } from '../models.js';
 import { isValidReviewerModel, ReviewerArbiterSchema, ReviewerFallbackSchema, ReviewerOrderSchema, reviewerSettingsFromLegacy } from '../reviewer-config.js';
 import { SetupManager } from '../tools/setup.js';
 import { createNewGitProject, inspectProject, readClaudeSessionExcerpt } from '../projects/inspect.js';
@@ -264,20 +265,16 @@ function apiReview<T extends { createdAt: string }>(review: T): T {
 }
 
 export const VALID_AGY_MODELS = new Set([
-  'gemini-3.8-flash-high',
-  'gemini-3.8-flash-medium',
-  'gemini-3.8-flash-low',
   'gemini-4-hydrogen-low',
   'gemini-4-hydrogen-medium',
   'gemini-4-hydrogen-high',
   'gemini-4-hydrogen-xhigh',
-  'claude-sonnet-4-6',
-  'claude-opus-4-6-thinking',
-  'gpt-oss-120b-medium',
 ]);
 
 export const modelValidator = z.string().trim().min(1, 'Model không được để trống').refine(
-  (m) => (m.startsWith('codex:') && isValidReviewerModel('codex', m.slice('codex:'.length))) || VALID_AGY_MODELS.has(m),
+  (m) => m.startsWith('codex:')
+    ? isValidReviewerModel('codex', m.slice('codex:'.length))
+    : isSupportedAgyModel(m),
   { message: 'Mỗi model phải là id agy hợp lệ hoặc model codex hợp lệ (codex:gpt-...)' },
 );
 
@@ -289,7 +286,7 @@ export const reviewerModelValidator = z
     (m) => isValidReviewerModel('codex', m) || isValidReviewerModel('claude', m),
     { message: 'Model của reviewer phải theo cú pháp engine codex hoặc claude hợp lệ' },
   );
-const taskModelValidator = z.string().trim().min(1, 'Model không được để trống');
+const taskModelValidator = modelValidator;
 
 export const ProjectHooksSchema = z.object({
   onWorktreeRemoved: z.array(z.string()).optional(),
@@ -5607,7 +5604,7 @@ export class AppService {
     const suggestions = new Set<string>();
     for (const profile of profiles) {
       if (profile.engine === 'agy') {
-        for (const model of VALID_AGY_MODELS) suggestions.add(model);
+        for (const model of currentAgyModels()) suggestions.add(model);
       } else if (profile.engine === 'codex') {
         suggestions.add('codex:gpt-5.6-luna');
       }

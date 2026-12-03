@@ -39,7 +39,7 @@ Mọi tính năng **tắt mặc định** và cấu hình theo nguồn hoặc th
   "minTicketNumber": 0,               // chỉ tự tạo task cho số ticket >= mức này
   "autoStart": true,                  // true: task queued; false: draft
   "triage": "off",                   // off | approve | auto
-  "triageModelChain": ["gemini-3.8-flash-medium"],
+  "triageModelChain": ["gemini-4-hydrogen-medium"],
   "feedbackStatusId": null,            // trạng thái hỏi thêm tester
   "autoResolve": true,                // xong + đã push → comment + resolvedStatusId
   "language": "vi"                    // ngôn ngữ comment ghi ngược

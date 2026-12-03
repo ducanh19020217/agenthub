@@ -42,6 +42,7 @@ import {
   OpenProjectSource, OpenProjectSourceInput, OpenProjectStatusDto, OpenProjectTypeDto, OpenProjectSyncResult, GiteaStatus, RemoteDeployStatus, ProjectGitStatus,
 } from '../types/api';
 import { getActiveLocale, translateApiErrorMessage } from '../utils/apiError';
+import { setKnownAgyModels } from '../utils/models';
 
 export interface ClaudeSession {
   sessionId: string;
@@ -60,7 +61,9 @@ export interface ClaudeSession {
 export const getPerf = () => apiFetch<PerfReport>('/api/perf');
 
 export async function getModelOptions(): Promise<ModelOptions> {
-  return apiFetch<ModelOptions>('/api/models');
+  const options = await apiFetch<ModelOptions>('/api/models');
+  if (Array.isArray(options?.suggestions)) setKnownAgyModels(options.suggestions);
+  return options;
 }
 
 export interface SetupStatus {

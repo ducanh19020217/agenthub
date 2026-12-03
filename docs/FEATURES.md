@@ -132,8 +132,8 @@ Trước khi chuyển giao kết quả cho reviewer, AgentHub tự động chạ
    - Nhờ đó, một tài khoản Codex có thể đảm nhiệm đồng thời 2 task worker, hoặc 1 task worker và 1 task reviewer cùng lúc.
 3. **Chuỗi Model (Model Chain)**:
    - Cấu hình chuỗi model mặc định theo độ khó:
-     - Task khó (`hard`): `['codex:gpt-5.6-luna', 'gemini-3.8-flash-high']`
-     - Task dễ (`easy`): `['gemini-3.8-flash-medium', 'codex:gpt-5.6-luna']`
+     - Task khó (`hard`): `['codex:gpt-5.6-luna', 'gemini-4-hydrogen-high']`
+     - Task dễ (`easy`): `['gemini-4-hydrogen-medium', 'codex:gpt-5.6-luna']`
    - Khi tạo task, bạn cũng có thể chỉ định riêng mảng `modelChain: ["model-1", "model-2"]`. Khi `model-1` hết quota, scheduler tự động chuyển sang `model-2`. Chỉ khi tất cả model trong chuỗi đều hết quota, task mới chuyển sang `waiting_quota`.
 
 ### Mẹo hoặc lỗi thường gặp

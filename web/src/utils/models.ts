@@ -1,29 +1,32 @@
 export const VALID_AGY_MODELS = [
-  'gemini-3.8-flash-high',
-  'gemini-3.8-flash-medium',
-  'gemini-3.8-flash-low',
   'gemini-4-hydrogen-low',
   'gemini-4-hydrogen-medium',
   'gemini-4-hydrogen-high',
   'gemini-4-hydrogen-xhigh',
-  'claude-sonnet-4-6',
-  'claude-opus-4-6-thinking',
-  'gpt-oss-120b-medium',
 ];
 
 export const DEFAULT_VALID_MODELS = [
-  'gemini-3.8-flash-high',
-  'gemini-3.8-flash-medium',
-  'gemini-3.8-flash-low',
   'gemini-4-hydrogen-low',
   'gemini-4-hydrogen-medium',
   'gemini-4-hydrogen-high',
   'gemini-4-hydrogen-xhigh',
-  'claude-sonnet-4-6',
-  'claude-opus-4-6-thinking',
   'codex:gpt-5.6-luna',
-  'gpt-oss-120b-medium',
 ];
+
+/**
+ * Danh sách model agy mà hub thực sự hỗ trợ (lấy từ /api/models, tức `agy models`).
+ * Mặc định là VALID_AGY_MODELS; được cập nhật mỗi lần web tải /api/models.
+ */
+let knownAgyModels: string[] = [...VALID_AGY_MODELS];
+
+export function setKnownAgyModels(models: string[]): void {
+  const agy = Array.from(new Set(models.map((m) => m.trim()).filter((m) => m && !m.includes(':') && !m.startsWith('gpt-'))));
+  if (agy.length > 0) knownAgyModels = agy;
+}
+
+export function getKnownAgyModels(): string[] {
+  return [...knownAgyModels];
+}
 
 export const DEFAULT_CLAUDE_MODELS = ['sonnet', 'opus', 'haiku'];
 
@@ -62,7 +65,7 @@ export function validateModelSyntax(
   if (!trimmed) {
     return t ? t('settings.emptyChainWarning') : 'Model cannot be empty';
   }
-  const isAgy = VALID_AGY_MODELS.includes(trimmed);
+  const isAgy = knownAgyModels.includes(trimmed);
   const isCodex =
     trimmed.startsWith('codex:') &&
     validateReviewerModelSyntax(trimmed, 'codex') === null;

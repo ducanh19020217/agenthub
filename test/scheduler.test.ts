@@ -744,7 +744,7 @@ describe('maxParallel limit', () => {
       const taskId = `test-project/running-${index}`;
       const child = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 60000)'], { stdio: 'ignore' });
       taskRepo.insert({ id: taskId, projectId: 'test-project', slug: `running-${index}`, title: taskId, status: 'running' });
-      runRepo.insert({ id: runId, taskId, engine: 'agy', model: 'gemini-3.8-flash-medium', profileName: `p${index + 1}`, pid: child.pid });
+      runRepo.insert({ id: runId, taskId, engine: 'agy', model: 'gemini-4-hydrogen-medium', profileName: `p${index + 1}`, pid: child.pid });
       return child;
     });
     taskRepo.insert({ id: 'test-project/queued-1', projectId: 'test-project', slug: 'queued-1', title: 'Queued 1', status: 'queued' });
@@ -1014,7 +1014,7 @@ describe('Scheduler regression fixes', () => {
     const projectPath = path.join(tmpDir, 'repo');
     createTestProject(projectPath);
     taskRepo.insert({ id: 'test-project/chk', projectId: 'test-project', slug: 'chk', title: 'Chk', status: 'checking' });
-    db.prepare("INSERT INTO runs (id, taskId, engine, model, profileName, kind, outcome, endedAt) VALUES ('w-chk', 'test-project/chk', 'agy', 'gemini-3.8-flash-high', 'p', 'worker', 'done', datetime('now'))").run();
+    db.prepare("INSERT INTO runs (id, taskId, engine, model, profileName, kind, outcome, endedAt) VALUES ('w-chk', 'test-project/chk', 'agy', 'gemini-4-hydrogen-high', 'p', 'worker', 'done', datetime('now'))").run();
     const scheduler = makeScheduler();
     const seen: string[] = [];
     (scheduler as unknown as { runChecksForTask: (id: string, run: string) => Promise<void> }).runChecksForTask = async (id, run) => { seen.push(`${id}:${run}`); };
@@ -1059,7 +1059,7 @@ describe('Scheduler regression fixes', () => {
     createTestProject(projectPath);
     profileRepo.upsert({ name: 'p1', engine: 'agy', kind: 'isolated', home: '/tmp/p1', email: null, enabled: 1 });
     taskRepo.insert({ id: 'test-project/a', projectId: 'test-project', slug: 'a', title: 'A', status: 'running' });
-    runRepo.insert({ id: 'run-old', taskId: 'test-project/a', engine: 'agy', model: 'gemini-3.8-flash-medium', profileName: 'p1', pid: process.pid });
+    runRepo.insert({ id: 'run-old', taskId: 'test-project/a', engine: 'agy', model: 'gemini-4-hydrogen-medium', profileName: 'p1', pid: process.pid });
     db.prepare("UPDATE runs SET startedAt = datetime('now', '-1 minute') WHERE id = 'run-old'").run();
     config.defaultTimeout = 1;
 
@@ -1158,7 +1158,7 @@ describe('Codex reviewer failover lifecycle', () => {
     if (withChecks) {
       const head = worktreeHeadSync(worktreePath);
       db.prepare('INSERT INTO runs (id, taskId, engine, model, profileName) VALUES (?, ?, ?, ?, ?)')
-        .run('autocheck-run', 'test-project/review', 'agy', 'gemini-3.8-flash-low', 'codex-1');
+        .run('autocheck-run', 'test-project/review', 'agy', 'gemini-4-hydrogen-low', 'codex-1');
       const insert = db.prepare('INSERT INTO check_results (taskId, runId, name, ok, exitCode, durationMs, outputTail, head) VALUES (?, ?, ?, 1, 0, 10, ?, ?)');
       for (const name of ['test', ...INTERNAL_MANDATORY_CHECKS]) {
         insert.run('test-project/review', 'autocheck-run', name, 'OK', head);
@@ -1783,7 +1783,7 @@ describe('Quota → profile marked → task runs on another profile', () => {
       status: 'running', worktreePath,
     });
     taskRepo.update('test-project/live-quota', { attempt: 2 });
-    runRepo.insert({ id: 'quota-run', taskId: 'test-project/live-quota', engine: 'agy', model: 'gemini-3.8-flash-medium', profileName: 'p1', logPath });
+    runRepo.insert({ id: 'quota-run', taskId: 'test-project/live-quota', engine: 'agy', model: 'gemini-4-hydrogen-medium', profileName: 'p1', logPath });
     const scheduler = new Scheduler(config, taskRepo, runRepo, eventRepo, projectRepo, profileRepo, quotaMarkRepo,
       new Map<string, Engine>());
     const schedulerInternal = scheduler as unknown as {
@@ -1793,7 +1793,7 @@ describe('Quota → profile marked → task runs on another profile', () => {
     const rt = {
       runId: 'quota-run', taskId: 'test-project/live-quota', pid: 999991, pidStart: null,
       engine: { id: 'agy', detectQuota: () => ({ exhausted: true, resetSeconds: 3600 }), detectAuthError: () => ({ expired: false }), detectTransientError: () => false },
-      model: 'gemini-3.8-flash-medium', profileName: 'p1', projectId: 'test-project',
+      model: 'gemini-4-hydrogen-medium', profileName: 'p1', projectId: 'test-project',
       startTime: Date.now() - 10_000, timeoutMs: 60_000, timeoutAt: Date.now() + 60_000,
       retryCount: 0, lastOutputAt: Date.now(), lastActivityAt: Date.now(), activitySource: 'terminal',
       activityCheckedAt: Date.now(), cachedConversationMtime: 0, cachedWorktreeMtime: 0, usageBefore: null,
@@ -1811,9 +1811,9 @@ describe('Quota → profile marked → task runs on another profile', () => {
     const failover = eventRepo.getRecent(20).find((event) => event.type === 'task.failover');
     expect(failover).toBeDefined();
     const payload = JSON.parse(failover!.payload);
-    expect(payload.from).toEqual({ profile: 'p1', model: 'gemini-3.8-flash-medium', engine: 'agy' });
+    expect(payload.from).toEqual({ profile: 'p1', model: 'gemini-4-hydrogen-medium', engine: 'agy' });
     expect(payload.to).toEqual({ profile: 'p2', model: 'gemini-4-hydrogen-medium', engine: 'agy' });
-    expect(payload.reason).toContain('quota exhausted on agy/gemini-3.8-flash-medium');
+    expect(payload.reason).toContain('quota exhausted on agy/gemini-4-hydrogen-medium');
     expect(payload.worktreePath).toBe(worktreePath);
     expect(payload.runId).toBe('quota-run');
     scheduler.stop();
@@ -1827,7 +1827,7 @@ describe('Quota → profile marked → task runs on another profile', () => {
     profileRepo.upsert({ name: 'prof-b', engine: 'agy', kind: 'isolated', home: '/tmp/prof-b', email: 'b@test.com', enabled: 1 });
 
     const quotaService = new QuotaService(quotaMarkRepo, profileRepo);
-    quotaService.mark('prof-a', 'claude', 3600, 'quota hit');
+    quotaService.mark('prof-a', 'gemini', 3600, 'quota hit');
 
     taskRepo.insert({
       id: 'test-project/same-model-failover',
@@ -1835,7 +1835,7 @@ describe('Quota → profile marked → task runs on another profile', () => {
       slug: 'same-model-failover',
       title: 'Same Model Failover',
       status: 'queued',
-      modelChain: JSON.stringify(['claude-sonnet-4-6']),
+      modelChain: JSON.stringify(['gemini-4-hydrogen-medium']),
     });
 
     const fakeEngine = new FakeEngine(path.join(process.cwd(), 'test', 'fixtures', 'fake-agent.mjs'));
@@ -1847,7 +1847,7 @@ describe('Quota → profile marked → task runs on another profile', () => {
     const runs = runRepo.getByTask('test-project/same-model-failover');
     expect(runs).toHaveLength(1);
     expect(runs[0].profileName).toBe('prof-b');
-    expect(runs[0].model).toBe('claude-sonnet-4-6');
+    expect(runs[0].model).toBe('gemini-4-hydrogen-medium');
 
     scheduler.stop();
   });
@@ -1865,7 +1865,7 @@ describe('Quota → profile marked → task runs on another profile', () => {
       status: 'running', worktreePath,
     });
     taskRepo.update('test-project/exhausted-quota', { attempt: 3 });
-    runRepo.insert({ id: 'quota-run-exhausted', taskId: 'test-project/exhausted-quota', engine: 'agy', model: 'gemini-3.8-flash-medium', profileName: 'p1', logPath });
+    runRepo.insert({ id: 'quota-run-exhausted', taskId: 'test-project/exhausted-quota', engine: 'agy', model: 'gemini-4-hydrogen-medium', profileName: 'p1', logPath });
     const scheduler = new Scheduler(config, taskRepo, runRepo, eventRepo, projectRepo, profileRepo, quotaMarkRepo,
       new Map<string, Engine>());
     const schedulerInternal = scheduler as unknown as {
@@ -1875,7 +1875,7 @@ describe('Quota → profile marked → task runs on another profile', () => {
     const rt = {
       runId: 'quota-run-exhausted', taskId: 'test-project/exhausted-quota', pid: 999992, pidStart: null,
       engine: { id: 'agy', detectQuota: () => ({ exhausted: true, resetSeconds: 3600 }), detectAuthError: () => ({ expired: false }), detectTransientError: () => false },
-      model: 'gemini-3.8-flash-medium', profileName: 'p1', projectId: 'test-project',
+      model: 'gemini-4-hydrogen-medium', profileName: 'p1', projectId: 'test-project',
       startTime: Date.now() - 10_000, timeoutMs: 60_000, timeoutAt: Date.now() + 60_000,
       retryCount: 0, lastOutputAt: Date.now(), lastActivityAt: Date.now(), activitySource: 'terminal',
       activityCheckedAt: Date.now(), cachedConversationMtime: 0, cachedWorktreeMtime: 0, usageBefore: null,
@@ -1895,7 +1895,7 @@ describe('Quota → profile marked → task runs on another profile', () => {
     const failover = eventRepo.getRecent(20).find((event) => event.type === 'task.failover');
     expect(failover).toBeDefined();
     const payload = JSON.parse(failover!.payload);
-    expect(payload.from).toEqual({ profile: 'p1', model: 'gemini-3.8-flash-medium', engine: 'agy' });
+    expect(payload.from).toEqual({ profile: 'p1', model: 'gemini-4-hydrogen-medium', engine: 'agy' });
     expect(payload.to).toBeNull();
     expect(payload.reason).toContain('all models/profiles unavailable');
     scheduler.stop();
@@ -1918,7 +1918,7 @@ describe('Quota → profile marked → task runs on another profile', () => {
       slug: 'chain-wait',
       title: 'Chain Wait Task',
       status: 'queued',
-      modelChain: JSON.stringify(['gemini-3.8-flash-medium', 'codex:gpt-5.6-luna']),
+      modelChain: JSON.stringify(['gemini-4-hydrogen-medium', 'codex:gpt-5.6-luna']),
     });
 
     const fakeAgent = path.join(process.cwd(), 'test', 'fixtures', 'fake-agent.mjs');
@@ -2004,7 +2004,7 @@ describe('Quota → profile marked → task runs on another profile', () => {
     new QuotaService(quotaMarkRepo, profileRepo).mark('agy-1', 'gemini', 3600, 'quota hit');
     taskRepo.insert({
       id: 'test-project/fallback', projectId: 'test-project', slug: 'fallback', title: 'Fallback',
-      status: 'queued', level: 'easy', modelChain: JSON.stringify(['gemini-3.8-flash-medium', 'codex:gpt-5.6-luna']),
+      status: 'queued', level: 'easy', modelChain: JSON.stringify(['gemini-4-hydrogen-medium', 'codex:gpt-5.6-luna']),
     });
 
     const fakeAgent = path.join(process.cwd(), 'test', 'fixtures', 'fake-agent.mjs');
@@ -2228,7 +2228,7 @@ describe('Watchdog', () => {
     const logPath = path.join(tmpDir, `${profileName}.log`);
     fs.writeFileSync(logPath, 'worker output\n');
     const startTime = options.startTime || Date.now();
-    const model = options.model || (engineId === 'codex' ? 'codex:gpt-5.6-luna' : 'gemini-3.8-flash-low');
+    const model = options.model || (engineId === 'codex' ? 'codex:gpt-5.6-luna' : 'gemini-4-hydrogen-low');
     runRepo.insert({ id: `run-${profileName}`, taskId, engine: engineId, model, profileName, logPath });
     const fakeEngine = new FakeEngine(path.join(process.cwd(), 'test', 'fixtures', 'fake-agent.mjs'));
     (fakeEngine as unknown as { id: string }).id = engineId;
@@ -2519,7 +2519,7 @@ describe('Checking after worker completion', () => {
       id: 'run-1',
       taskId: 'test-project/t1',
       engine: 'agy',
-      model: 'gemini-3.8-flash-medium',
+      model: 'gemini-4-hydrogen-medium',
       profileName: 'p1',
     });
     db.prepare("UPDATE runs SET outcome = 'done' WHERE id = 'run-1'").run();
@@ -2541,14 +2541,14 @@ describe('Checking after worker completion', () => {
     createTestProject(projectPath);
     const report = `Kết luận: lỗi\nĐộ lớn: vừa\nRepo: test-project\n\n### Tóm tắt yêu cầu\nBug\n\n### Bằng chứng\nĐã tái hiện\n\n### Nguyên nhân dự kiến\nCause\n\n### Hướng sửa đề xuất (và phương án nếu có nhiều)\nFix\n\n### Rủi ro / ảnh hưởng\nRisk\n\n### Câu hỏi cho tester (nếu thiếu thông tin)\nNone`;
     taskRepo.insert({ id: 'test-project/op-1-triage', projectId: 'test-project', slug: 'op-1-triage', title: 'Triage', status: 'checking', worktreePath: projectPath, baseRef: 'main', branch: 'main', doneReport: report });
-    runRepo.insert({ id: 'triage-run-1', taskId: 'test-project/op-1-triage', engine: 'agy', model: 'gemini-3.8-flash-medium', profileName: 'p1' });
+    runRepo.insert({ id: 'triage-run-1', taskId: 'test-project/op-1-triage', engine: 'agy', model: 'gemini-4-hydrogen-medium', profileName: 'p1' });
     runRepo.finish('triage-run-1', 'done');
     const scheduler = new Scheduler(config, taskRepo, runRepo, eventRepo, projectRepo, profileRepo, quotaMarkRepo, new Map<string, Engine>(), undefined, undefined, db);
     await scheduler.runChecksForTask('test-project/op-1-triage', 'triage-run-1');
     expect(taskRepo.get('test-project/op-1-triage')?.status).toBe('done');
 
     taskRepo.insert({ id: 'test-project/op-2-triage', projectId: 'test-project', slug: 'op-2-triage', title: 'Triage', status: 'checking', worktreePath: projectPath, baseRef: 'main', branch: 'main', doneReport: report, diffStat: 'changed.ts | 1 +' });
-    runRepo.insert({ id: 'triage-run-2', taskId: 'test-project/op-2-triage', engine: 'agy', model: 'gemini-3.8-flash-medium', profileName: 'p1' });
+    runRepo.insert({ id: 'triage-run-2', taskId: 'test-project/op-2-triage', engine: 'agy', model: 'gemini-4-hydrogen-medium', profileName: 'p1' });
     runRepo.finish('triage-run-2', 'done');
     await scheduler.runChecksForTask('test-project/op-2-triage', 'triage-run-2');
     expect(taskRepo.get('test-project/op-2-triage')?.status).toBe('blocked');
@@ -2560,7 +2560,7 @@ describe('Checking after worker completion', () => {
     const projectPath = path.join(tmpDir, 'repo');
     createTestProject(projectPath);
     taskRepo.insert({ id: 'test-project/bad-triage', projectId: 'test-project', slug: 'bad-triage', title: 'Triage', status: 'checking', worktreePath: projectPath, baseRef: 'main', branch: 'main', doneReport: 'DONE nhưng không có phân tích' });
-    runRepo.insert({ id: 'bad-triage-run', taskId: 'test-project/bad-triage', engine: 'agy', model: 'gemini-3.8-flash-medium', profileName: 'p1' });
+    runRepo.insert({ id: 'bad-triage-run', taskId: 'test-project/bad-triage', engine: 'agy', model: 'gemini-4-hydrogen-medium', profileName: 'p1' });
     runRepo.finish('bad-triage-run', 'done');
     const scheduler = new Scheduler(config, taskRepo, runRepo, eventRepo, projectRepo, profileRepo, quotaMarkRepo, new Map<string, Engine>(), undefined, undefined, db);
     await scheduler.runChecksForTask('test-project/bad-triage', 'bad-triage-run');
@@ -2618,7 +2618,7 @@ describe('Checking after worker completion', () => {
       id: 'run-1',
       taskId: 'test-project/t1',
       engine: 'agy',
-      model: 'gemini-3.8-flash-medium',
+      model: 'gemini-4-hydrogen-medium',
       profileName: 'p1',
     });
 
@@ -2633,7 +2633,7 @@ describe('Checking after worker completion', () => {
       pid: 999999,
       pidStart: null,
       engine: { detectQuota: () => ({ exhausted: false }) },
-      model: 'gemini-3.8-flash-medium',
+      model: 'gemini-4-hydrogen-medium',
       profileName: 'p1',
       projectId: 'test-project',
       startTime: Date.now() - 5000,
@@ -2715,7 +2715,7 @@ describe('Checking after worker completion', () => {
       id: 'run-old',
       taskId: 'test-project/live-changes',
       engine: 'agy',
-      model: 'gemini-3.8-flash-medium',
+      model: 'gemini-4-hydrogen-medium',
       profileName: 'p1',
     });
 
@@ -2742,7 +2742,7 @@ describe('Checking after worker completion', () => {
       pid: 999991,
       pidStart: null,
       engine: { detectQuota: () => ({ exhausted: false }), detectAuthError: () => ({ expired: false }), detectTransientError: () => false },
-      model: 'gemini-3.8-flash-medium',
+      model: 'gemini-4-hydrogen-medium',
       profileName: 'p1',
       projectId: 'test-project',
       startTime: Date.now() - 10000,
@@ -2772,7 +2772,7 @@ describe('Checking after worker completion', () => {
       id: 'run-new',
       taskId: 'test-project/live-changes',
       engine: 'agy',
-      model: 'gemini-3.8-flash-medium',
+      model: 'gemini-4-hydrogen-medium',
       profileName: 'p1',
     });
     const fakeRtNew = {
@@ -2814,14 +2814,14 @@ describe('Checking after worker completion', () => {
       id: 'run-old-overlap',
       taskId: 'test-project/live-overlap',
       engine: 'agy',
-      model: 'gemini-3.8-flash-medium',
+      model: 'gemini-4-hydrogen-medium',
       profileName: 'p1',
     });
     runRepo.insert({
       id: 'run-active-overlap',
       taskId: 'test-project/live-overlap',
       engine: 'agy',
-      model: 'gemini-3.8-flash-medium',
+      model: 'gemini-4-hydrogen-medium',
       profileName: 'p1',
     });
 
@@ -2843,7 +2843,7 @@ describe('Checking after worker completion', () => {
       pid: 999994,
       pidStart: null,
       engine: { detectQuota: () => ({ exhausted: false }), detectAuthError: () => ({ expired: false }), detectTransientError: () => false },
-      model: 'gemini-3.8-flash-medium',
+      model: 'gemini-4-hydrogen-medium',
       profileName: 'p1',
       projectId: 'test-project',
       startTime: Date.now() - 1000,
@@ -2904,7 +2904,7 @@ describe('Checking after worker completion', () => {
       id: 'run-stale-reference',
       taskId: 'test-project/stale-reference',
       engine: 'agy',
-      model: 'gemini-3.8-flash-medium',
+      model: 'gemini-4-hydrogen-medium',
       profileName: 'p1',
     });
 
@@ -2924,7 +2924,7 @@ describe('Checking after worker completion', () => {
       pid: 999996,
       pidStart: null,
       engine: { detectQuota: () => ({ exhausted: false }) },
-      model: 'gemini-3.8-flash-medium',
+      model: 'gemini-4-hydrogen-medium',
       profileName: 'p1',
       projectId: 'test-project',
       startTime: Date.now() - 5000,
@@ -2969,7 +2969,7 @@ describe('Checking after worker completion', () => {
       id: 'run-done-live',
       taskId: 'test-project/live-done',
       engine: 'agy',
-      model: 'gemini-3.8-flash-medium',
+      model: 'gemini-4-hydrogen-medium',
       profileName: 'p1',
     });
 
@@ -2991,7 +2991,7 @@ describe('Checking after worker completion', () => {
       pid: 999995,
       pidStart: null,
       engine: { detectQuota: () => ({ exhausted: false }), detectAuthError: () => ({ expired: false }), detectTransientError: () => false },
-      model: 'gemini-3.8-flash-medium',
+      model: 'gemini-4-hydrogen-medium',
       profileName: 'p1',
       projectId: 'test-project',
       startTime: Date.now() - 5000,
@@ -3034,7 +3034,7 @@ describe('Checking queue lifecycle', () => {
     fs.mkdirSync(worktreePath, { recursive: true });
     taskRepo.insert({ id: `test-project/${slug}`, projectId: 'test-project', slug, title: slug, status, worktreePath });
     if (status === 'checking') {
-      runRepo.insert({ id: `run-${slug}`, taskId: `test-project/${slug}`, engine: 'agy', model: 'gemini-3.8-flash-medium', profileName: 'p1' });
+      runRepo.insert({ id: `run-${slug}`, taskId: `test-project/${slug}`, engine: 'agy', model: 'gemini-4-hydrogen-medium', profileName: 'p1' });
       runRepo.finish(`run-${slug}`, 'done');
     }
   }
@@ -3066,8 +3066,8 @@ describe('Checking queue lifecycle', () => {
 
   it('deduplicates the same runId but queues a newer runId after the old run releases the worktree', async () => {
     addCheckTask('same');
-    runRepo.insert({ id: 'old', taskId: 'test-project/same', engine: 'agy', model: 'gemini-3.8-flash-medium', profileName: 'p1' });
-    runRepo.insert({ id: 'new', taskId: 'test-project/same', engine: 'agy', model: 'gemini-3.8-flash-medium', profileName: 'p1' });
+    runRepo.insert({ id: 'old', taskId: 'test-project/same', engine: 'agy', model: 'gemini-4-hydrogen-medium', profileName: 'p1' });
+    runRepo.insert({ id: 'new', taskId: 'test-project/same', engine: 'agy', model: 'gemini-4-hydrogen-medium', profileName: 'p1' });
     runRepo.finish('old', 'done');
     runRepo.finish('new', 'done');
     const scheduler = makeCheckingScheduler();
@@ -3165,13 +3165,13 @@ describe('Checking queue lifecycle', () => {
     expect(run).not.toHaveBeenCalled();
 
     taskRepo.update('test-project/strict', { status: 'checking' });
-    runRepo.insert({ id: 'stale-run', taskId: 'test-project/strict', engine: 'agy', model: 'gemini-3.8-flash-medium', profileName: 'p1', outcome: 'crashed' });
+    runRepo.insert({ id: 'stale-run', taskId: 'test-project/strict', engine: 'agy', model: 'gemini-4-hydrogen-medium', profileName: 'p1', outcome: 'crashed' });
     await scheduler.runChecksForTask('test-project/strict', 'stale-run');
     expect(run).not.toHaveBeenCalled();
 
-    runRepo.insert({ id: 'completed-strict', taskId: 'test-project/strict', engine: 'agy', model: 'gemini-3.8-flash-medium', profileName: 'p1' });
+    runRepo.insert({ id: 'completed-strict', taskId: 'test-project/strict', engine: 'agy', model: 'gemini-4-hydrogen-medium', profileName: 'p1' });
     runRepo.finish('completed-strict', 'done');
-    runRepo.insert({ id: 'active-strict', taskId: 'test-project/strict', engine: 'agy', model: 'gemini-3.8-flash-medium', profileName: 'p1' });
+    runRepo.insert({ id: 'active-strict', taskId: 'test-project/strict', engine: 'agy', model: 'gemini-4-hydrogen-medium', profileName: 'p1' });
     await scheduler.runChecksForTask('test-project/strict', 'completed-strict');
     expect(run).not.toHaveBeenCalled();
     scheduler.stop();
@@ -3200,7 +3200,7 @@ describe('Crash recovery on startup', () => {
       id: 'run-1',
       taskId: 'test-project/t1',
       engine: 'agy',
-      model: 'gemini-3.8-flash-medium',
+      model: 'gemini-4-hydrogen-medium',
       profileName: 'p1',
       pid: 999999, // should be dead
     });
@@ -3230,7 +3230,7 @@ describe('Crash recovery on startup', () => {
     fs.mkdirSync(path.join(projectPath, '.agenthub'), { recursive: true });
     fs.writeFileSync(path.join(projectPath, '.agenthub', 'DONE'), 'old done');
     taskRepo.insert({ id: 'test-project/done-old', projectId: 'test-project', slug: 'done-old', title: 'Done', status: 'done', worktreePath: projectPath });
-    runRepo.insert({ id: 'run-done-old', taskId: 'test-project/done-old', engine: 'agy', model: 'gemini-3.8-flash-medium', profileName: 'p1', pid: 999999 });
+    runRepo.insert({ id: 'run-done-old', taskId: 'test-project/done-old', engine: 'agy', model: 'gemini-4-hydrogen-medium', profileName: 'p1', pid: 999999 });
 
     const scheduler = new Scheduler(config, taskRepo, runRepo, eventRepo, projectRepo, profileRepo, quotaMarkRepo, new Map());
     scheduler.start();
@@ -3281,7 +3281,7 @@ describe('Crash recovery on startup', () => {
     fs.mkdirSync(path.join(projectPath, '.agenthub'), { recursive: true });
     fs.writeFileSync(path.join(projectPath, '.agenthub', 'DONE'), 'stale done');
     taskRepo.insert({ id: 'test-project/queued-old', projectId: 'test-project', slug: 'queued-old', title: 'Queued', status: 'queued', worktreePath: projectPath });
-    runRepo.insert({ id: 'run-queued-old', taskId: 'test-project/queued-old', engine: 'agy', model: 'gemini-3.8-flash-medium', profileName: 'p1', pid: 999999 });
+    runRepo.insert({ id: 'run-queued-old', taskId: 'test-project/queued-old', engine: 'agy', model: 'gemini-4-hydrogen-medium', profileName: 'p1', pid: 999999 });
 
     const scheduler = new Scheduler(config, taskRepo, runRepo, eventRepo, projectRepo, profileRepo, quotaMarkRepo, new Map());
     scheduler.start();
@@ -3297,8 +3297,8 @@ describe('Crash recovery on startup', () => {
     fs.mkdirSync(path.join(projectPath, '.agenthub'), { recursive: true });
     fs.writeFileSync(path.join(projectPath, '.agenthub', 'DONE'), 'stale done');
     taskRepo.insert({ id: 'test-project/overlap', projectId: 'test-project', slug: 'overlap', title: 'Overlap', status: 'running', worktreePath: projectPath });
-    runRepo.insert({ id: 'run-old-overlap', taskId: 'test-project/overlap', engine: 'agy', model: 'gemini-3.8-flash-medium', profileName: 'p1', pid: 999998 });
-    runRepo.insert({ id: 'run-new-overlap', taskId: 'test-project/overlap', engine: 'agy', model: 'gemini-3.8-flash-medium', profileName: 'p1', pid: 999997 });
+    runRepo.insert({ id: 'run-old-overlap', taskId: 'test-project/overlap', engine: 'agy', model: 'gemini-4-hydrogen-medium', profileName: 'p1', pid: 999998 });
+    runRepo.insert({ id: 'run-new-overlap', taskId: 'test-project/overlap', engine: 'agy', model: 'gemini-4-hydrogen-medium', profileName: 'p1', pid: 999997 });
 
     const scheduler = new Scheduler(config, taskRepo, runRepo, eventRepo, projectRepo, profileRepo, quotaMarkRepo, new Map());
     scheduler.start();
@@ -3315,7 +3315,7 @@ describe('Crash recovery on startup', () => {
     fs.writeFileSync(path.join(projectPath, '.agenthub', 'DONE'), 'done');
     profileRepo.upsert({ name: 'p1', engine: 'agy', kind: 'isolated', home: '/tmp/p1', email: null, enabled: 1 });
     taskRepo.insert({ id: 'test-project/done', projectId: 'test-project', slug: 'done', title: 'Done', status: 'running', worktreePath: projectPath });
-    runRepo.insert({ id: 'run-done', taskId: 'test-project/done', engine: 'agy', model: 'gemini-3.8-flash-medium', profileName: 'p1', pid: 999999 });
+    runRepo.insert({ id: 'run-done', taskId: 'test-project/done', engine: 'agy', model: 'gemini-4-hydrogen-medium', profileName: 'p1', pid: 999999 });
     db.prepare("UPDATE runs SET startedAt = datetime('now', '-1 minute') WHERE id = 'run-done'").run();
 
     const scheduler = new Scheduler(config, taskRepo, runRepo, eventRepo, projectRepo, profileRepo, quotaMarkRepo, new Map(), undefined, undefined, db);
@@ -3332,7 +3332,7 @@ describe('Crash recovery on startup', () => {
     fs.mkdirSync(path.join(projectPath, '.agenthub'), { recursive: true });
     fs.writeFileSync(path.join(projectPath, '.agenthub', 'BLOCKED'), 'blocked');
     taskRepo.insert({ id: 'test-project/blocked', projectId: 'test-project', slug: 'blocked', title: 'Blocked', status: 'running', worktreePath: projectPath });
-    runRepo.insert({ id: 'run-blocked', taskId: 'test-project/blocked', engine: 'agy', model: 'gemini-3.8-flash-medium', profileName: 'p1', pid: 999999 });
+    runRepo.insert({ id: 'run-blocked', taskId: 'test-project/blocked', engine: 'agy', model: 'gemini-4-hydrogen-medium', profileName: 'p1', pid: 999999 });
     db.prepare("UPDATE runs SET startedAt = datetime('now', '-1 minute') WHERE id = 'run-blocked'").run();
 
     const scheduler = new Scheduler(config, taskRepo, runRepo, eventRepo, projectRepo, profileRepo, quotaMarkRepo, new Map());
@@ -3350,7 +3350,7 @@ describe('Crash recovery on startup', () => {
     execFileSync('git', ['add', '.'], { cwd: projectPath });
     execFileSync('git', ['commit', '-m', 'progress'], { cwd: projectPath, env: { ...process.env, GIT_AUTHOR_NAME: 'test', GIT_AUTHOR_EMAIL: 'test@test.com', GIT_COMMITTER_NAME: 'test', GIT_COMMITTER_EMAIL: 'test@test.com' } });
     taskRepo.insert({ id: 'test-project/progress', projectId: 'test-project', slug: 'progress', title: 'Progress', status: 'running', branch: 'agenthub/progress', worktreePath: projectPath });
-    runRepo.insert({ id: 'run-progress', taskId: 'test-project/progress', engine: 'agy', model: 'gemini-3.8-flash-medium', profileName: 'p1', pid: 999999 });
+    runRepo.insert({ id: 'run-progress', taskId: 'test-project/progress', engine: 'agy', model: 'gemini-4-hydrogen-medium', profileName: 'p1', pid: 999999 });
     db.prepare("UPDATE runs SET startedAt = datetime('now', '-1 minute') WHERE id = 'run-progress'").run();
 
     const scheduler = new Scheduler(config, taskRepo, runRepo, eventRepo, projectRepo, profileRepo, quotaMarkRepo, new Map());
@@ -3914,7 +3914,7 @@ describe('Env file generation', () => {
     scheduler.stop();
   });
 
-  it('uses gemini-3.8-flash-high for hard level by default and opus only when specified in modelChain', async () => {
+  it('uses gemini-4-hydrogen-high for hard level by default and opus only when specified in modelChain', async () => {
     const projectPath = path.join(tmpDir, 'repo');
     createTestProject(projectPath);
 
@@ -3950,7 +3950,7 @@ describe('Env file generation', () => {
     profileRepo.upsert({ name: 'p1', engine: 'agy', kind: 'isolated', home: '/tmp/p1', email: null, enabled: 1 });
     taskRepo.insert({
       id: 'test-project/skip-known', projectId: 'test-project', slug: 'skip-known', title: 'Skip unknown',
-      level: 'easy', status: 'queued', modelChain: JSON.stringify(['made-up-model', 'gemini-3.8-flash-medium']),
+      level: 'easy', status: 'queued', modelChain: JSON.stringify(['made-up-model', 'gemini-4-hydrogen-medium']),
     });
     taskRepo.insert({
       id: 'test-project/skip-all', projectId: 'test-project', slug: 'skip-all', title: 'No usable model',
@@ -3965,7 +3965,7 @@ describe('Env file generation', () => {
     scheduler.getEventBus().on('task.model_skipped', (_taskId, payload) => skipped.push(payload));
     await scheduler.tick();
 
-    expect(runRepo.getByTask('test-project/skip-known')[0]?.model).toBe('gemini-3.8-flash-medium');
+    expect(runRepo.getByTask('test-project/skip-known')[0]?.model).toBe('gemini-4-hydrogen-medium');
     expect(taskRepo.get('test-project/skip-all')?.status).toBe('failed');
     expect(skipped).toHaveLength(2);
     expect(eventRepo.getRecent(100).some((event) => event.type === 'task.failed' && event.taskId === 'test-project/skip-all')).toBe(true);
@@ -4026,7 +4026,7 @@ describe('Profile selection: email load spreading and remaining quota priority',
     const child = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 60000)'], { stdio: 'ignore' });
     try {
       taskRepo.insert({ id: 'test-project/t-running', projectId: 'test-project', slug: 't-running', title: 'Task Running', status: 'running' });
-      runRepo.insert({ id: 'run-chinh', taskId: 'test-project/t-running', engine: 'agy', model: 'gemini-3.8-flash-medium', profileName: 'chinh', pid: child.pid });
+      runRepo.insert({ id: 'run-chinh', taskId: 'test-project/t-running', engine: 'agy', model: 'gemini-4-hydrogen-medium', profileName: 'chinh', pid: child.pid });
 
       taskRepo.insert({ id: 'test-project/t-new', projectId: 'test-project', slug: 't-new', title: 'Task New', status: 'queued' });
 
@@ -4042,7 +4042,7 @@ describe('Profile selection: email load spreading and remaining quota priority',
         pid: child.pid,
         pidStart: null,
         profileName: 'chinh',
-        model: 'gemini-3.8-flash-medium',
+        model: 'gemini-4-hydrogen-medium',
         engine: fakeEngine,
         startTime: Date.now(),
         timeoutMs: 300_000,
@@ -4199,7 +4199,7 @@ describe('Profile selection: email load spreading and remaining quota priority',
     const child = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 60000)'], { stdio: 'ignore' });
     try {
       taskRepo.insert({ id: 'test-project/t-running', projectId: 'test-project', slug: 't-running', title: 'Task Running', status: 'running' });
-      runRepo.insert({ id: 'run-p1', taskId: 'test-project/t-running', engine: 'agy', model: 'gemini-3.8-flash-medium', profileName: 'p1', pid: child.pid });
+      runRepo.insert({ id: 'run-p1', taskId: 'test-project/t-running', engine: 'agy', model: 'gemini-4-hydrogen-medium', profileName: 'p1', pid: child.pid });
 
       taskRepo.insert({ id: 'test-project/t-new', projectId: 'test-project', slug: 't-new', title: 'Task New', status: 'queued' });
 
@@ -4215,7 +4215,7 @@ describe('Profile selection: email load spreading and remaining quota priority',
         pid: child.pid,
         pidStart: null,
         profileName: 'p1',
-        model: 'gemini-3.8-flash-medium',
+        model: 'gemini-4-hydrogen-medium',
         engine: fakeEngine,
         startTime: Date.now(),
         timeoutMs: 300_000,

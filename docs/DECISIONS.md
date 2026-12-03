@@ -42,8 +42,8 @@
     ```json
     {
       "modelChains": {
-        "hard": ["claude-opus-4-6-thinking", "codex:gpt-5.6-luna", "gemini-3.8-flash-high"],
-        "easy": ["gemini-3.8-flash-medium", "codex:gpt-5.6-luna"]
+        "hard": ["codex:gpt-5.6-luna", "gemini-4-hydrogen-high"],
+        "easy": ["gemini-4-hydrogen-medium", "codex:gpt-5.6-luna"]
       },
       "runTimeoutHours": 3
     }
@@ -218,3 +218,12 @@
   - Vừa đảm bảo an toàn sandbox của worker, vừa đáp ứng nhu cầu render/chạy container nặng của project một cách tự động và có kiểm soát.
   - Các file artifacts dưới `artifactsDir` được loại khỏi phạm vi kiểm tra `uncommitted`/`agenthub-files`, không gây lỗi check sau khi render.
 
+
+## DEC-018: Danh sách model agy lấy động từ `agy models`
+
+- **Bối cảnh**: agy đã ngừng `gemini-3.8-flash-*`, `claude-sonnet-4-6`, `claude-opus-4-6-thinking`, `gpt-oss-120b-medium`; chỉ còn `gemini-4-hydrogen-{low,medium,high,xhigh}`. Danh sách model viết cứng trong hub làm UI và validator đưa ra model không chạy được (mục 2 của PLAN vẫn ghi danh sách cũ).
+- **Quyết định**:
+  - `src/models.ts` chạy `agy models` (timeout 30s, cache 6h, làm mới nền khi daemon khởi động/cache hết hạn), lấy cột id trước dấu tab. Lỗi hoặc rỗng thì dùng danh sách dự phòng 4 model Hydrogen.
+  - `isKnownModel`, `modelValidator` (config và `modelChain` của task), gợi ý `/api/models`, quota capacity dùng danh sách này. Model agy không còn hỗ trợ bị từ chối khi tạo/cập nhật; task cũ đang lưu model đó vẫn đọc được, scheduler bỏ qua kèm sự kiện `task.model_skipped`.
+  - Web cập nhật danh sách model agy hợp lệ mỗi lần tải `/api/models`; nhãn badge model cũ được giữ để hiển thị lịch sử.
+- **Hệ quả**: khi agy đổi model, hub tự theo mà không cần sửa code (tối đa sau 6h hoặc khi restart daemon).

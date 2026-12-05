@@ -20,6 +20,11 @@ export function formatModelName(model?: string | null, engine?: string | null): 
   }
 
   const m = model!;
+  if (m === 'gemini-4-hydrogen-high') return 'Gemini 4 Hydrogen · high';
+  if (m === 'gemini-4-hydrogen-xhigh') return 'Gemini 4 Hydrogen · xhigh';
+  if (m === 'gemini-4-hydrogen-medium') return 'Gemini 4 Hydrogen · medium';
+  if (m === 'gemini-4-hydrogen-low') return 'Gemini 4 Hydrogen · low';
+  // Historical runs may still contain retired ids. Keep their badge readable.
   if (m === 'gemini-3.8-flash-high') return 'Gemini Flash · high';
   if (m === 'gemini-3.8-flash-medium') return 'Gemini Flash · medium';
   if (m === 'gemini-3.8-flash-low') return 'Gemini Flash · low';

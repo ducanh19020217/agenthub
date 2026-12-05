@@ -39,11 +39,11 @@ describe('TaskDetailPage', () => {
     vi.spyOn(client, 'getModelOptions').mockResolvedValue({
       configured: [],
       models: [
-        { id: 'gemini-3.8-flash-high', name: 'Gemini Flash High', engine: 'agy', verified: true, available: true, profiles: ['agy1'] },
+        { id: 'gemini-4-hydrogen-high', name: 'Gemini 4 Hydrogen (High)', engine: 'agy', verified: true, available: true, profiles: ['agy1'] },
         { id: 'claude-sonnet-4-6', name: 'Claude Sonnet', engine: 'claude', verified: true, available: true, profiles: ['claude1'] },
         { id: 'codex:gpt-5.6-luna', name: 'Codex Luna', engine: 'codex', verified: true, available: true, profiles: ['codex1'] },
       ],
-      suggestions: ['gemini-3.8-flash-high', 'claude-sonnet-4-6', 'codex:gpt-5.6-luna'],
+      suggestions: ['gemini-4-hydrogen-high', 'claude-sonnet-4-6', 'codex:gpt-5.6-luna'],
     });
   });
 
@@ -462,7 +462,7 @@ describe('TaskDetailPage', () => {
     const taskWithDetails: TaskDetail = {
       ...baseTask,
       status: 'queued',
-      modelChain: JSON.stringify(['claude-sonnet-4-6', 'gemini-3.8-flash-high']),
+      modelChain: JSON.stringify(['claude-sonnet-4-6', 'gemini-4-hydrogen-high']),
       dependsOn: JSON.stringify(['proj-1/t2']),
       level: 'easy',
     };
@@ -525,7 +525,7 @@ describe('TaskDetailPage', () => {
 
     // Verify initial model items
     expect(screen.getByTestId('model-item-0')).toHaveTextContent('claude-sonnet-4-6');
-    expect(screen.getByTestId('model-item-1')).toHaveTextContent('gemini-3.8-flash-high');
+    expect(screen.getByTestId('model-item-1')).toHaveTextContent('gemini-4-hydrogen-high');
 
     // Toggle dependency t3
     const depT3Checkbox = await screen.findByTestId('dep-checkbox-t3');
@@ -543,7 +543,7 @@ describe('TaskDetailPage', () => {
     });
 
     expect(updateSpy).toHaveBeenCalledWith('proj-1~t1', {
-      modelChain: ['claude-sonnet-4-6', 'gemini-3.8-flash-high'],
+      modelChain: ['claude-sonnet-4-6', 'gemini-4-hydrogen-high'],
       dependsOn: ['proj-1/t2', 'proj-1/t3'],
       level: 'hard',
     });
@@ -556,7 +556,7 @@ describe('TaskDetailPage', () => {
     const taskWithDetails: TaskDetail = {
       ...baseTask,
       status: 'draft',
-      modelChain: JSON.stringify(['claude-sonnet-4-6', 'gemini-3.8-flash-high']),
+      modelChain: JSON.stringify(['claude-sonnet-4-6', 'gemini-4-hydrogen-high']),
     };
     vi.spyOn(client, 'getTask').mockResolvedValue(taskWithDetails);
     vi.spyOn(client, 'getTasks').mockResolvedValue([]);
@@ -569,12 +569,12 @@ describe('TaskDetailPage', () => {
 
     // Verify initially 2 items
     expect(screen.getByTestId('model-item-0')).toHaveTextContent('claude-sonnet-4-6');
-    expect(screen.getByTestId('model-item-1')).toHaveTextContent('gemini-3.8-flash-high');
+    expect(screen.getByTestId('model-item-1')).toHaveTextContent('gemini-4-hydrogen-high');
 
     // Remove first model (claude-sonnet-4-6)
     fireEvent.click(screen.getByTestId('remove-model-btn-0'));
-    // Now model-item-0 should be gemini-3.8-flash-high
-    expect(screen.getByTestId('model-item-0')).toHaveTextContent('gemini-3.8-flash-high');
+    // Now model-item-0 should be gemini-4-hydrogen-high
+    expect(screen.getByTestId('model-item-0')).toHaveTextContent('gemini-4-hydrogen-high');
     expect(screen.queryByTestId('model-item-1')).not.toBeInTheDocument();
 
     // Add codex:gpt-5.6-luna
@@ -582,15 +582,15 @@ describe('TaskDetailPage', () => {
     fireEvent.change(select, { target: { value: 'codex:gpt-5.6-luna' } });
     fireEvent.click(screen.getByTestId('add-model-btn'));
 
-    // Now modelChain has ['gemini-3.8-flash-high', 'codex:gpt-5.6-luna']
-    expect(screen.getByTestId('model-item-0')).toHaveTextContent('gemini-3.8-flash-high');
+    // Now modelChain has ['gemini-4-hydrogen-high', 'codex:gpt-5.6-luna']
+    expect(screen.getByTestId('model-item-0')).toHaveTextContent('gemini-4-hydrogen-high');
     expect(screen.getByTestId('model-item-1')).toHaveTextContent('codex:gpt-5.6-luna');
 
-    // Move down the first model (gemini-3.8-flash-high)
+    // Move down the first model (gemini-4-hydrogen-high)
     fireEvent.click(screen.getByTestId('move-down-btn-0'));
-    // Now modelChain has ['codex:gpt-5.6-luna', 'gemini-3.8-flash-high']
+    // Now modelChain has ['codex:gpt-5.6-luna', 'gemini-4-hydrogen-high']
     expect(screen.getByTestId('model-item-0')).toHaveTextContent('codex:gpt-5.6-luna');
-    expect(screen.getByTestId('model-item-1')).toHaveTextContent('gemini-3.8-flash-high');
+    expect(screen.getByTestId('model-item-1')).toHaveTextContent('gemini-4-hydrogen-high');
 
     // Submit
     await act(async () => {
@@ -599,7 +599,7 @@ describe('TaskDetailPage', () => {
     });
 
     expect(updateSpy).toHaveBeenCalledWith('proj-1~t1', {
-      modelChain: ['codex:gpt-5.6-luna', 'gemini-3.8-flash-high'],
+      modelChain: ['codex:gpt-5.6-luna', 'gemini-4-hydrogen-high'],
       dependsOn: [],
       level: 'easy',
     });
@@ -788,7 +788,7 @@ describe('TaskDetailPage', () => {
         lastOutputAt: '2026-10-15T00:05:00Z',
         lastActivityAt: '2026-10-15T00:05:00Z',
         activitySource: 'log',
-        model: 'gemini-3.8-flash-high',
+        model: 'gemini-4-hydrogen-high',
         profileName: 'gemini-fast',
         engine: 'agy',
         paused: false,
@@ -817,7 +817,7 @@ describe('TaskDetailPage', () => {
           id: 'run-1',
           taskId: 'proj-1~t1',
           engine: 'agy',
-          model: 'gemini-3.8-flash-high',
+          model: 'gemini-4-hydrogen-high',
           profileName: 'gemini-fast',
           outcome: 'done',
           startedAt: '2026-10-15T00:00:00Z',
@@ -1004,7 +1004,7 @@ describe('TaskDetailPage', () => {
         lastOutputAt: '2026-11-06T17:52:00.000Z',
         lastActivityAt: '2026-11-06T17:52:00.000Z',
         activitySource: 'log',
-        model: 'gemini-3.8-flash-high',
+        model: 'gemini-4-hydrogen-high',
         profileName: 'profile-1',
         engine: 'agy',
         adopted: true,
@@ -1200,14 +1200,14 @@ describe('TaskDetailPage', () => {
     vi.spyOn(client, 'getModelOptions').mockResolvedValue({
       configured: [],
       models: [
-        { id: 'gemini-3.8-flash-high', name: 'Gemini Flash High', engine: 'agy', verified: false, available: false, profiles: [] },
+        { id: 'gemini-4-hydrogen-high', name: 'Gemini 4 Hydrogen (High)', engine: 'agy', verified: false, available: false, profiles: [] },
       ],
       suggestions: [],
     });
 
     const taskWithUnavailableModel = {
       ...baseTask,
-      modelChain: JSON.stringify(['gemini-3.8-flash-high']),
+      modelChain: JSON.stringify(['gemini-4-hydrogen-high']),
     };
     vi.spyOn(client, 'getTask').mockResolvedValue(taskWithUnavailableModel);
 
@@ -1217,7 +1217,7 @@ describe('TaskDetailPage', () => {
     fireEvent.click(screen.getByRole('button', { name: /^Sửa$/i }));
 
     // Model item in chain should display unavailable warning
-    expect(screen.getByTestId('model-item-0')).toHaveTextContent('gemini-3.8-flash-high');
+    expect(screen.getByTestId('model-item-0')).toHaveTextContent('gemini-4-hydrogen-high');
     expect(screen.getByTestId('model-item-0')).toHaveTextContent(/không còn khả dụng/i);
 
     // Dropdown should not have hardcoded VALID_MODELS
@@ -1231,9 +1231,9 @@ describe('TaskDetailPage', () => {
     vi.spyOn(client, 'getModelOptions').mockResolvedValue({
       configured: [],
       models: [
-        { id: 'gemini-3.8-flash-high', name: 'Gemini Flash High', engine: 'agy', verified: true, available: true, profiles: ['agy-1'] },
+        { id: 'gemini-4-hydrogen-high', name: 'Gemini 4 Hydrogen (High)', engine: 'agy', verified: true, available: true, profiles: ['agy-1'] },
       ],
-      suggestions: ['gemini-3.8-flash-high'],
+      suggestions: ['gemini-4-hydrogen-high'],
     });
 
     renderPage();
@@ -1358,7 +1358,7 @@ describe('TaskDetailPage', () => {
         findings: [
           { severity: 'P2', kind: 'style', file: 'src/app.ts', line: 12, detail: 'Minor lint formatting' },
         ],
-        model: 'gemini-3.8-flash-high',
+        model: 'gemini-4-hydrogen-high',
         engine: 'agy',
         startedAt: '2026-11-13T10:00:00Z',
         finishedAt: '2026-11-13T10:02:00Z',
@@ -1369,7 +1369,7 @@ describe('TaskDetailPage', () => {
             substate: 'returned_to_worker',
             summary: 'Round 1 failed due to formatting',
             findings: [{ severity: 'P2', kind: 'style', file: 'src/app.ts', line: 12, detail: 'Minor lint formatting' }],
-            model: 'gemini-3.8-flash-high',
+            model: 'gemini-4-hydrogen-high',
             finishedAt: '2026-11-13T10:01:00Z',
           },
           {
@@ -1377,7 +1377,7 @@ describe('TaskDetailPage', () => {
             state: 'audit_passed',
             summary: 'Round 2 passed',
             findings: [],
-            model: 'gemini-3.8-flash-high',
+            model: 'gemini-4-hydrogen-high',
             finishedAt: '2026-11-13T10:02:00Z',
           },
         ],
@@ -1394,7 +1394,7 @@ describe('TaskDetailPage', () => {
     expect(auditCard).toHaveTextContent('AI Audit trước khi publish');
     expect(auditCard).toHaveTextContent('Audit đạt');
     expect(auditCard).toHaveTextContent('2 / 3');
-    expect(auditCard).toHaveTextContent('gemini-3.8-flash-high');
+    expect(auditCard).toHaveTextContent('gemini-4-hydrogen-high');
     expect(within(auditCard).getByTestId('ai-audit-summary')).toHaveTextContent('Audit passed cleanly on second round');
 
     // Findings table

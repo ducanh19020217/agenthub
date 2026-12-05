@@ -382,7 +382,7 @@ describe('CreateTaskPage', () => {
       models: [
         // Một profile từ chối nhưng profile khác vẫn chạy được: available=true, unavailable=true.
         { id: 'codex:gpt-rejected', engine: 'codex', available: true, unavailable: true, verified: true, profiles: ['a', 'b'] },
-        { id: 'gemini-3.8-flash-high', engine: 'agy', available: true, verified: true, runVerified: true, profiles: ['a'] },
+        { id: 'gemini-4-hydrogen-high', engine: 'agy', available: true, verified: true, runVerified: true, profiles: ['a'] },
       ],
     } as any;
 
@@ -393,15 +393,15 @@ describe('CreateTaskPage', () => {
       const input = await screen.findByLabelText(/^Chuỗi model/);
       await act(async () => {});
 
-      fireEvent.change(input, { target: { value: 'codex:gpt-rejected, gemini-3.8-flash-high' } });
+      fireEvent.change(input, { target: { value: 'codex:gpt-rejected, gemini-4-hydrogen-high' } });
       expect((input as HTMLInputElement).value).toBe('');
 
-      fireEvent.change(input, { target: { value: 'gemini-3.8-flash-high, codex:gpt-rejected' } });
-      expect((input as HTMLInputElement).value).toBe('gemini-3.8-flash-high, codex:gpt-rejected');
+      fireEvent.change(input, { target: { value: 'gemini-4-hydrogen-high, codex:gpt-rejected' } });
+      expect((input as HTMLInputElement).value).toBe('gemini-4-hydrogen-high, codex:gpt-rejected');
 
       // Model bị từ chối không nằm trong gợi ý chọn nhanh.
       const values = Array.from(document.querySelectorAll('#create-task-model-suggestions option')).map((o) => (o as HTMLOptionElement).value);
-      expect(values).toContain('gemini-3.8-flash-high');
+      expect(values).toContain('gemini-4-hydrogen-high');
       expect(values).not.toContain('codex:gpt-rejected');
     });
 

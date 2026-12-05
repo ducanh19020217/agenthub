@@ -59,25 +59,25 @@ function TestSortableWrapper({ initialModels = ['sonnet', 'haiku'], unavailableM
 
 describe('Settings Select Inputs and Sortable Lists (f-settings-select-inputs)', () => {
   it('classifies and filters models without mixing providers', () => {
-    expect(getModelProvider('gemini-3.8-flash-high')).toBe('gemini');
+    expect(getModelProvider('gemini-4-hydrogen-high')).toBe('gemini');
     expect(getModelProvider('claude-opus-4-6-thinking')).toBe('claude');
     expect(getModelProvider('codex:gpt-5.6-luna')).toBe('codex');
     expect(getModelProvider('gpt-oss-120b-medium')).toBeNull();
     expect(getModelProvider('codex:gpt-oss-120b-medium')).toBeNull();
     expect(getModelsForProvider([
-      'gemini-3.8-flash-high',
+      'gemini-4-hydrogen-high',
       'claude-opus-4-6-thinking',
       'codex:gpt-5.6-luna',
       'sonnet',
-    ], 'gemini')).toEqual(['gemini-3.8-flash-high']);
+    ], 'gemini')).toEqual(['gemini-4-hydrogen-high']);
     expect(getModelsForProvider([
-      'gemini-3.8-flash-high',
+      'gemini-4-hydrogen-high',
       'claude-opus-4-6-thinking',
       'codex:gpt-5.6-luna',
       'sonnet',
     ], 'claude')).toEqual(['claude-opus-4-6-thinking', 'sonnet']);
     expect(getModelsForProvider([
-      'gemini-3.8-flash-high',
+      'gemini-4-hydrogen-high',
       'claude-opus-4-6-thinking',
       'codex:gpt-5.6-luna',
       'gpt-5.6-turbo',
@@ -235,7 +235,7 @@ describe('Settings Select Inputs and Sortable Lists (f-settings-select-inputs)',
     });
 
     it('validates worker model syntax consistently with backend modelValidator', () => {
-      expect(validateModelSyntax('gemini-3.8-flash-high', (k) => k)).toBeNull();
+      expect(validateModelSyntax('gemini-4-hydrogen-high', (k) => k)).toBeNull();
       expect(validateModelSyntax('claude-sonnet-4-6', (k) => k)).toBeNull();
       expect(validateModelSyntax('codex:gpt-5.6-luna', (k) => k)).toBeNull();
       expect(validateModelSyntax('codex:gpt-4o', (k) => k)).toBeNull();
@@ -259,7 +259,7 @@ describe('Settings Select Inputs and Sortable Lists (f-settings-select-inputs)',
       expect(validateChatModelSyntax('claude-sonnet-5-5', (k) => k, ['claude-sonnet-5-5'])).toBeNull();
       // Accepts custom models without whitespace
       expect(validateChatModelSyntax('custom-model-id', (k) => k)).toBeNull();
-      expect(validateChatModelSyntax('gemini-3.8-flash-high', (k) => k)).toBeNull();
+      expect(validateChatModelSyntax('gemini-4-hydrogen-high', (k) => k)).toBeNull();
       expect(validateChatModelSyntax('codex:gpt-5.6-luna', (k) => k)).toBeNull();
       // Rejects model strings with whitespace
       expect(validateChatModelSyntax('custom model with space', (k) => k)).toBe('settings.invalidChatModelSyntax');
@@ -384,12 +384,12 @@ describe('Settings Select Inputs and Sortable Lists (f-settings-select-inputs)',
         { name: 'claude-main', engine: 'claude', kind: 'isolated', home: '/home/claude', email: null, enabled: 1 } as any,
       ]);
       vi.spyOn(client, 'getModelOptions').mockResolvedValue({
-        suggestions: ['gemini-3.8-flash-high', 'codex:gpt-5.6-luna', 'sonnet'],
+        suggestions: ['gemini-4-hydrogen-high', 'codex:gpt-5.6-luna', 'sonnet'],
         configured: ['sonnet', 'opus'],
       });
       vi.spyOn(client, 'getConfig').mockResolvedValue({
-        modelChainHard: ['gemini-3.8-flash-high', 'codex:gpt-5.6-luna'],
-        modelChainEasy: ['gemini-3.8-flash-medium'],
+        modelChainHard: ['gemini-4-hydrogen-high', 'codex:gpt-5.6-luna'],
+        modelChainEasy: ['gemini-4-hydrogen-medium'],
         defaultTimeout: 10800,
         chat: { claudeBin: 'claude', allowFullMode: false, maxConcurrent: 2, model: 'sonnet', models: ['opus', 'sonnet', 'haiku'] },
         reviewer: {
@@ -426,7 +426,7 @@ describe('Settings Select Inputs and Sortable Lists (f-settings-select-inputs)',
         expect(screen.getByTestId('reviewer-order')).toBeInTheDocument();
       });
 
-      expect(screen.getAllByText('gemini-3.8-flash-high').length).toBeGreaterThan(0);
+      expect(screen.getAllByText('gemini-4-hydrogen-high').length).toBeGreaterThan(0);
       expect(screen.getAllByText('codex:gpt-5.6-luna').length).toBeGreaterThan(0);
     });
 
@@ -456,7 +456,7 @@ describe('Settings Select Inputs and Sortable Lists (f-settings-select-inputs)',
         expect(updateSpy).toHaveBeenCalled();
       });
       const payload = updateSpy.mock.calls[0][0];
-      expect(payload.modelChainHard).toEqual(['gemini-3.8-flash-high', 'codex:gpt-5.6-luna']);
+      expect(payload.modelChainHard).toEqual(['gemini-4-hydrogen-high', 'codex:gpt-5.6-luna']);
       expect(payload.reviewer?.order?.[0]?.model).toBe('codex:gpt-5.6-luna');
     });
 
@@ -465,8 +465,8 @@ describe('Settings Select Inputs and Sortable Lists (f-settings-select-inputs)',
         { name: 'claude-active', engine: 'claude', kind: 'isolated', home: '/home/claude', email: null, enabled: 1 } as any,
       ]);
       vi.spyOn(client, 'getConfig').mockResolvedValue({
-        modelChainHard: ['gemini-3.8-flash-high'],
-        modelChainEasy: ['gemini-3.8-flash-medium'],
+        modelChainHard: ['gemini-4-hydrogen-high'],
+        modelChainEasy: ['gemini-4-hydrogen-medium'],
         chat: { model: 'sonnet', models: ['sonnet', 'opus'] },
         reviewer: {
           model: 'codex:gpt-5.6-luna',
@@ -506,8 +506,8 @@ describe('Settings Select Inputs and Sortable Lists (f-settings-select-inputs)',
         { name: 'codex-active', engine: 'codex', kind: 'isolated', home: '/home/codex', email: null, enabled: 1 } as any,
       ]);
       vi.spyOn(client, 'getConfig').mockResolvedValue({
-        modelChainHard: ['gemini-3.8-flash-high'],
-        modelChainEasy: ['gemini-3.8-flash-medium'],
+        modelChainHard: ['gemini-4-hydrogen-high'],
+        modelChainEasy: ['gemini-4-hydrogen-medium'],
         brain: {
           engine: 'codex',
           codexProfile: 'codex-archived-legacy',
@@ -560,8 +560,8 @@ describe('Settings Select Inputs and Sortable Lists (f-settings-select-inputs)',
         { name: 'claude-current', engine: 'claude', kind: 'isolated', home: '/home/claude', email: null, enabled: 1 } as any,
       ]);
       vi.spyOn(client, 'getConfig').mockResolvedValue({
-        modelChainHard: ['gemini-3.8-flash-high'],
-        modelChainEasy: ['gemini-3.8-flash-medium'],
+        modelChainHard: ['gemini-4-hydrogen-high'],
+        modelChainEasy: ['gemini-4-hydrogen-medium'],
         brain: {
           mode: 'suggest',
           digest: { enabled: true, time: '18:00' },
@@ -1124,7 +1124,7 @@ describe('Settings Select Inputs and Sortable Lists (f-settings-select-inputs)',
 
     it('populates review chain and reviewer order options dynamically from getModelOptions without defaulting to custom', async () => {
       vi.spyOn(client, 'getModelOptions').mockResolvedValue({
-        suggestions: ['codex:custom-model-dynamic', 'gemini-3.8-flash-high'],
+        suggestions: ['codex:custom-model-dynamic', 'gemini-4-hydrogen-high'],
         configured: ['codex:custom-model-dynamic', 'sonnet'],
       });
 
@@ -1140,7 +1140,7 @@ describe('Settings Select Inputs and Sortable Lists (f-settings-select-inputs)',
         review: {
           chain: [
             { reviewer: 'codex:custom-model-dynamic', mode: 'gate' },
-            { reviewer: 'gemini-3.8-flash-high', mode: 'gate' },
+            { reviewer: 'gemini-4-hydrogen-high', mode: 'gate' },
             { reviewer: 'codex:gpt-oss-120b-medium', mode: 'gate' },
           ],
           maxRounds: 2,
@@ -1183,7 +1183,7 @@ describe('Settings Select Inputs and Sortable Lists (f-settings-select-inputs)',
       // Ensure hardcoded models like gpt-5.6-turbo/luna are NOT included when not in API or config
       expect(within(stepSelect).queryByRole('option', { name: 'codex:gpt-5.6-turbo' })).not.toBeInTheDocument();
       expect(within(stepSelect).queryByRole('option', { name: 'codex:gpt-5.6-luna' })).not.toBeInTheDocument();
-      expect(within(stepSelect).queryByRole('option', { name: 'gemini-3.8-flash-high' })).not.toBeInTheDocument();
+      expect(within(stepSelect).queryByRole('option', { name: 'gemini-4-hydrogen-high' })).not.toBeInTheDocument();
       expect(within(stepSelect).queryByRole('option', { name: 'codex:gpt-oss-120b-medium' })).not.toBeInTheDocument();
 
       // Reviewer order select should also have codex:custom-model-dynamic as option
@@ -1195,14 +1195,14 @@ describe('Settings Select Inputs and Sortable Lists (f-settings-select-inputs)',
       expect(within(reviewerSelect).queryByRole('option', { name: 'gpt-5.6-turbo' })).not.toBeInTheDocument();
 
       // Models from another provider must not leak into the Codex selector.
-      expect(within(reviewerSelect).queryByRole('option', { name: 'gemini-3.8-flash-high' })).not.toBeInTheDocument();
+      expect(within(reviewerSelect).queryByRole('option', { name: 'gemini-4-hydrogen-high' })).not.toBeInTheDocument();
 
       // Switching provider must also replace the list with Claude-only models.
       const engineSelect = within(orderBlock).getByRole('combobox', { name: /^Thứ tự duyệt 1$/i }) as HTMLSelectElement;
       fireEvent.change(engineSelect, { target: { value: 'claude' } });
       expect(within(reviewerSelect).getByRole('option', { name: 'sonnet' })).toBeInTheDocument();
       expect(within(reviewerSelect).queryByRole('option', { name: 'codex:custom-model-dynamic' })).not.toBeInTheDocument();
-      expect(within(reviewerSelect).queryByRole('option', { name: 'gemini-3.8-flash-high' })).not.toBeInTheDocument();
+      expect(within(reviewerSelect).queryByRole('option', { name: 'gemini-4-hydrogen-high' })).not.toBeInTheDocument();
     });
 
     it('sends review order: null and fallback: null when user resets overrides to system default', async () => {
@@ -1481,7 +1481,7 @@ describe('Settings Select Inputs and Sortable Lists (f-settings-select-inputs)',
   describe('5. Discovered Models Integration & Warnings (f-account-model-discovery)', () => {
     it('formatDiscoveredModelOptions groups models by engine and formats labels with account count', () => {
       const mockModels = [
-        { id: 'gemini-3.8-flash-high', name: 'Gemini 3.8 Flash (High)', engine: 'agy' as const, profiles: ['huynq766', 'work'], verified: true, available: true },
+        { id: 'gemini-4-hydrogen-high', name: 'Gemini 4 Hydrogen (High)', engine: 'agy' as const, profiles: ['huynq766', 'work'], verified: true, available: true },
         { id: 'codex:gpt-5.6-luna', name: 'GPT-5.6 Luna', engine: 'codex' as const, profiles: ['openai-1'], verified: true, available: true },
         { id: 'sonnet', name: 'Claude Sonnet', engine: 'claude' as const, profiles: [], verified: false, available: false, warning: 'No active profile' },
       ];
@@ -1497,7 +1497,7 @@ describe('Settings Select Inputs and Sortable Lists (f-settings-select-inputs)',
 
       expect(viOptions).toHaveLength(3);
       expect(viOptions[0].group).toBe('Antigravity (agy)');
-      expect(viOptions[0].label).toContain('Gemini 3.8 Flash (High) (gemini-3.8-flash-high) (2 tài khoản)');
+      expect(viOptions[0].label).toContain('Gemini 4 Hydrogen (High) (gemini-4-hydrogen-high) (2 tài khoản)');
       expect(viOptions[1].group).toBe('Codex');
       expect(viOptions[1].label).toContain('(1 tài khoản)');
       expect(viOptions[2].group).toBe('Claude');
@@ -1511,7 +1511,7 @@ describe('Settings Select Inputs and Sortable Lists (f-settings-select-inputs)',
 
     it('SelectOrCustomInput renders grouped options inside optgroups', () => {
       const groupedOpts = [
-        { value: 'gemini-3.8-flash-high', label: 'Gemini Flash (2 tài khoản)', group: 'Antigravity' },
+        { value: 'gemini-4-hydrogen-high', label: 'Gemini 4 Hydrogen (High) (2 tài khoản)', group: 'Antigravity' },
         { value: 'codex:gpt-5.6-luna', label: 'GPT Luna (1 tài khoản)', group: 'Codex' },
       ];
 
@@ -1519,7 +1519,7 @@ describe('Settings Select Inputs and Sortable Lists (f-settings-select-inputs)',
         <LocaleProvider initialLocale="vi">
           <SelectOrCustomInput
             testId="grouped-select"
-            value="gemini-3.8-flash-high"
+            value="gemini-4-hydrogen-high"
             onChange={() => {}}
             options={groupedOpts}
             ariaLabel="Grouped Select"
@@ -1558,9 +1558,9 @@ describe('Settings Select Inputs and Sortable Lists (f-settings-select-inputs)',
         <LocaleProvider initialLocale="vi">
           <SortableModelList
             title="Model Chain"
-            models={['gemini-3.8-flash-high', 'deprecated-model']}
+            models={['gemini-4-hydrogen-high', 'deprecated-model']}
             onChange={() => {}}
-            availableOptions={['gemini-3.8-flash-high']}
+            availableOptions={['gemini-4-hydrogen-high']}
             unavailableModels={new Set(['deprecated-model'])}
           />
         </LocaleProvider>,
@@ -1576,10 +1576,10 @@ describe('Settings Select Inputs and Sortable Lists (f-settings-select-inputs)',
         defaultOptions: { queries: { retry: false } },
       });
       const refreshSpy = vi.spyOn(client, 'refreshModels').mockResolvedValue({
-        suggestions: ['gemini-3.8-flash-high'],
-        configured: ['gemini-3.8-flash-high'],
+        suggestions: ['gemini-4-hydrogen-high'],
+        configured: ['gemini-4-hydrogen-high'],
         models: [
-          { id: 'gemini-3.8-flash-high', engine: 'agy', profiles: ['huynq766'], verified: true, available: true },
+          { id: 'gemini-4-hydrogen-high', engine: 'agy', profiles: ['huynq766'], verified: true, available: true },
         ],
       });
 
@@ -1609,7 +1609,7 @@ describe('Settings Select Inputs and Sortable Lists (f-settings-select-inputs)',
 
     it('formatDiscoveredModelOptions with onlyAvailable=true filters out unavailable models', () => {
       const mockModels = [
-        { id: 'gemini-3.8-flash-high', name: 'Gemini Flash', engine: 'agy' as const, profiles: ['p1'], verified: true, available: true },
+        { id: 'gemini-4-hydrogen-high', name: 'Gemini 4 Hydrogen (High)', engine: 'agy' as const, profiles: ['p1'], verified: true, available: true },
         { id: 'gemini-old', name: 'Gemini Old', engine: 'agy' as const, profiles: [], verified: false, available: false },
       ];
 
@@ -1618,7 +1618,7 @@ describe('Settings Select Inputs and Sortable Lists (f-settings-select-inputs)',
 
       const availableOnly = formatDiscoveredModelOptions(mockModels, undefined, undefined, true);
       expect(availableOnly).toHaveLength(1);
-      expect(availableOnly[0].value).toBe('gemini-3.8-flash-high');
+      expect(availableOnly[0].value).toBe('gemini-4-hydrogen-high');
     });
 
     it('formatDiscoveredModelOptions excludes a provider-rejected model even when another profile can run it', () => {
@@ -1675,16 +1675,16 @@ describe('Settings Select Inputs and Sortable Lists (f-settings-select-inputs)',
         defaultOptions: { queries: { retry: false } },
       });
       vi.spyOn(client, 'getModelOptions').mockResolvedValue({
-        suggestions: ['gemini-3.8-flash-high'],
-        configured: ['gemini-3.8-flash-high', 'unavailable-configured-model'],
+        suggestions: ['gemini-4-hydrogen-high'],
+        configured: ['gemini-4-hydrogen-high', 'unavailable-configured-model'],
         models: [
-          { id: 'gemini-3.8-flash-high', engine: 'agy', profiles: ['huynq766'], verified: true, available: true },
+          { id: 'gemini-4-hydrogen-high', engine: 'agy', profiles: ['huynq766'], verified: true, available: true },
           { id: 'unavailable-configured-model', engine: 'agy', profiles: [], verified: false, available: false, warning: 'Không có tài khoản nào' },
         ],
       });
       vi.spyOn(client, 'getConfig').mockResolvedValue({
-        modelChainHard: ['gemini-3.8-flash-high', 'unavailable-configured-model'],
-        modelChainEasy: ['gemini-3.8-flash-high'],
+        modelChainHard: ['gemini-4-hydrogen-high', 'unavailable-configured-model'],
+        modelChainEasy: ['gemini-4-hydrogen-high'],
         defaultTimeout: 10800,
         chat: { claudeBin: 'claude', allowFullMode: false, maxConcurrent: 2, model: 'sonnet', models: ['sonnet'] },
         reviewer: {
@@ -1929,8 +1929,8 @@ describe('Settings Select Inputs and Sortable Lists (f-settings-select-inputs)',
         ],
       });
       vi.spyOn(client, 'getConfig').mockResolvedValue({
-        modelChainHard: ['gemini-3.8-flash-high'],
-        modelChainEasy: ['gemini-3.8-flash-medium'],
+        modelChainHard: ['gemini-4-hydrogen-high'],
+        modelChainEasy: ['gemini-4-hydrogen-medium'],
         chat: { claudeBin: 'claude', model: 'claude-sonnet-4-6', models: ['claude-sonnet-4-6'] },
         reviewer: {
           claudeFallback: true,
@@ -1977,8 +1977,8 @@ describe('Settings Select Inputs and Sortable Lists (f-settings-select-inputs)',
         ],
       });
       vi.spyOn(client, 'getConfig').mockResolvedValue({
-        modelChainHard: ['gemini-3.8-flash-high'],
-        modelChainEasy: ['gemini-3.8-flash-medium'],
+        modelChainHard: ['gemini-4-hydrogen-high'],
+        modelChainEasy: ['gemini-4-hydrogen-medium'],
         chat: {
           claudeBin: 'claude',
           model: 'old-chat-model',
@@ -2078,8 +2078,8 @@ describe('Settings Select Inputs and Sortable Lists (f-settings-select-inputs)',
         ],
       });
       vi.spyOn(client, 'getConfig').mockResolvedValue({
-        modelChainHard: ['gemini-3.8-flash-high'],
-        modelChainEasy: ['gemini-3.8-flash-medium'],
+        modelChainHard: ['gemini-4-hydrogen-high'],
+        modelChainEasy: ['gemini-4-hydrogen-medium'],
         defaultTimeout: 10800,
         chat: { claudeBin: 'claude', allowFullMode: false, maxConcurrent: 2, model: 'sonnet', models: ['sonnet'] },
         reviewer: {
@@ -2127,17 +2127,17 @@ describe('Settings Select Inputs and Sortable Lists (f-settings-select-inputs)',
       const updateConfigSpy = vi.spyOn(client, 'updateConfig').mockResolvedValue({} as any);
 
       vi.spyOn(client, 'getModelOptions').mockResolvedValue({
-        suggestions: ['gemini-3.8-flash-high'],
+        suggestions: ['gemini-4-hydrogen-high'],
         configured: ['custom-undiscovered-model'],
         models: [
-          { id: 'gemini-3.8-flash-high', engine: 'agy', profiles: ['p1'], verified: true, available: true },
+          { id: 'gemini-4-hydrogen-high', engine: 'agy', profiles: ['p1'], verified: true, available: true },
           { id: 'custom-undiscovered-model', engine: 'agy', profiles: [], verified: false, available: false, warning: 'Chưa xác minh qua tài khoản' },
         ],
       });
 
       vi.spyOn(client, 'getConfig').mockResolvedValue({
         modelChainHard: ['custom-undiscovered-model'],
-        modelChainEasy: ['gemini-3.8-flash-high'],
+        modelChainEasy: ['gemini-4-hydrogen-high'],
         defaultTimeout: 10800,
         chat: { claudeBin: 'claude', allowFullMode: false, maxConcurrent: 2, model: 'sonnet', models: ['sonnet'] },
         reviewer: {

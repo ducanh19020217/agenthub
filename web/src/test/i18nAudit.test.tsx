@@ -491,7 +491,7 @@ describe('i18n Audit & Parity', () => {
             id: 'run-1',
             taskId: 'proj1/task-1',
             engine: 'agy',
-            model: 'gemini-3.8-flash',
+            model: 'gemini-4-hydrogen',
             profileName: 'g1',
             startedAt: '2026-10-15T08:00:00Z',
             outcome: null,
@@ -629,8 +629,8 @@ describe('i18n Audit & Parity', () => {
 
     it('6. SettingsPage renders in en without Vietnamese characters', async () => {
       vi.spyOn(client, 'getConfig').mockResolvedValue({
-        modelChainHard: ['gemini-3.8-flash-high'],
-        modelChainEasy: ['gemini-3.8-flash-medium'],
+        modelChainHard: ['gemini-4-hydrogen-high'],
+        modelChainEasy: ['gemini-4-hydrogen-medium'],
         defaultTimeout: 10800,
         chat: {
           claudeBin: 'claude',
@@ -772,7 +772,7 @@ describe('i18n Audit & Parity', () => {
             body: 'Implement routes',
             level: 'easy',
             status: 'draft',
-            modelChain: ['gemini-3.8-flash-high'],
+            modelChain: ['gemini-4-hydrogen-high'],
             dependsOn: [],
             attempt: 0,
             resume: 0,
@@ -818,7 +818,7 @@ describe('i18n Audit & Parity', () => {
             title: 'Sample running task',
             status: 'running',
             engine: 'agy',
-            model: 'gemini-3.8-flash',
+            model: 'gemini-4-hydrogen',
             profile: 'g1',
             workerRssMb: 120,
             workerCpuPct: 15,
@@ -883,7 +883,7 @@ describe('i18n Audit & Parity', () => {
             title: 'Task Alpha',
             projectId: 'p1',
             status: 'done',
-            model: 'gemini-3.8-flash-high',
+            model: 'gemini-4-hydrogen-high',
             engine: 'agy',
             linesAdded: 50,
             linesDeleted: 10,

@@ -33,7 +33,7 @@ describe('ProjectsPage', () => {
     ]);
     vi.spyOn(client, 'getConfig').mockResolvedValue({
       modelChainHard: ['codex:gpt-5.6-luna'],
-      modelChainEasy: ['gemini-3.8-flash-high'],
+      modelChainEasy: ['gemini-4-hydrogen-high'],
       defaultTimeout: 10800,
       brain: {
         dailyTokenBudget: 10000000,

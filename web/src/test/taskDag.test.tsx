@@ -69,12 +69,12 @@ describe('TaskDag Component', () => {
           lastActivityAt: new Date().toISOString(),
           activitySource: 'log',
         },
-        modelChain: ['gemini-3.8-flash-high'],
+        modelChain: ['gemini-4-hydrogen-high'],
       }),
     ];
 
     renderWithProviders(<TaskDag tasks={tasks} />);
-    expect(screen.getByText('gemini-3.8-flash-high')).toBeInTheDocument();
+    expect(screen.getByText('gemini-4-hydrogen-high')).toBeInTheDocument();
   });
 
   it('tô đậm đường găng và đánh dấu task đang chặn nhiều task nhất ("đang chặn 4 task")', () => {

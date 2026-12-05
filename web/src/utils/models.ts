@@ -1,22 +1,15 @@
 import type { DiscoveredModel } from '../types/api';
 
 export const VALID_AGY_MODELS = [
-  'gemini-3.8-flash-high',
-  'gemini-3.8-flash-medium',
-  'gemini-3.8-flash-low',
-  'claude-sonnet-4-6',
-  'claude-opus-4-6-thinking',
-  'gpt-oss-120b-medium',
+  'gemini-4-hydrogen-high',
+  'gemini-4-hydrogen-xhigh',
+  'gemini-4-hydrogen-medium',
+  'gemini-4-hydrogen-low',
 ];
 
 export const DEFAULT_VALID_MODELS = [
-  'gemini-3.8-flash-high',
-  'gemini-3.8-flash-medium',
-  'gemini-3.8-flash-low',
-  'claude-sonnet-4-6',
-  'claude-opus-4-6-thinking',
+  ...VALID_AGY_MODELS,
   'codex:gpt-5.6-luna',
-  'gpt-oss-120b-medium',
 ];
 
 export const DEFAULT_CLAUDE_MODELS = ['sonnet', 'opus', 'haiku'];

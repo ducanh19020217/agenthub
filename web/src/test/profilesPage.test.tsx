@@ -501,7 +501,7 @@ describe('ProfilesPage - Bật/Tắt, Nút Check và Quota Mark', () => {
 
   it('9g. Đánh thức quota từ menu: gọi API và báo kết quả từng model', async () => {
     const wakeSpy = vi.spyOn(client, 'wakeupProfile').mockResolvedValue({
-      profile: 'g1', ok: true, results: [{ target: 'gemini-3.8-flash-low', ok: true, message: 'Đã đánh thức' }],
+      profile: 'g1', ok: true, results: [{ target: 'gemini-4-hydrogen-low', ok: true, message: 'Đã đánh thức' }],
     });
     renderPage();
     expect(await screen.findByText('g1')).toBeInTheDocument();
@@ -516,7 +516,7 @@ describe('ProfilesPage - Bật/Tắt, Nút Check và Quota Mark', () => {
     // Toast "đang đánh thức" được cập nhật thành kết quả, không hiện thêm toast mới.
     const toast = (await screen.findByText('Đã đánh thức g1')).closest('[data-kind]')!;
     expect(toast).toHaveAttribute('data-kind', 'success');
-    expect(toast).toHaveTextContent('✓ gemini-3.8-flash-low');
+    expect(toast).toHaveTextContent('✓ gemini-4-hydrogen-low');
     expect(screen.queryByText(/Đang đánh thức g1/)).toBeNull();
   });
 

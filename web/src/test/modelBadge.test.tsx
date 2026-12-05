@@ -11,16 +11,24 @@ import {
 
 describe('ModelBadge component and helpers', () => {
   describe('formatModelName', () => {
-    it('formats gemini-3.8-flash-high to Gemini Flash · high', () => {
+    it('formats gemini-4-hydrogen-high to Gemini 4 Hydrogen · high', () => {
+      expect(formatModelName('gemini-4-hydrogen-high')).toBe('Gemini 4 Hydrogen · high');
+    });
+
+    it('formats gemini-4-hydrogen-xhigh to Gemini 4 Hydrogen · xhigh', () => {
+      expect(formatModelName('gemini-4-hydrogen-xhigh')).toBe('Gemini 4 Hydrogen · xhigh');
+    });
+
+    it('formats gemini-4-hydrogen-medium to Gemini 4 Hydrogen · medium', () => {
+      expect(formatModelName('gemini-4-hydrogen-medium')).toBe('Gemini 4 Hydrogen · medium');
+    });
+
+    it('formats gemini-4-hydrogen-low to Gemini 4 Hydrogen · low', () => {
+      expect(formatModelName('gemini-4-hydrogen-low')).toBe('Gemini 4 Hydrogen · low');
+    });
+
+    it('keeps legacy run models readable', () => {
       expect(formatModelName('gemini-3.8-flash-high')).toBe('Gemini Flash · high');
-    });
-
-    it('formats gemini-3.8-flash-medium to Gemini Flash · medium', () => {
-      expect(formatModelName('gemini-3.8-flash-medium')).toBe('Gemini Flash · medium');
-    });
-
-    it('formats gemini-3.8-flash-low to Gemini Flash · low', () => {
-      expect(formatModelName('gemini-3.8-flash-low')).toBe('Gemini Flash · low');
     });
 
     it('formats codex:gpt-5.6-luna to Codex Luna', () => {
@@ -52,10 +60,10 @@ describe('ModelBadge component and helpers', () => {
 
   describe('getModelEngineKey & getEngineLabel', () => {
     it('detects gemini engine from model or engine name', () => {
-      expect(getModelEngineKey('gemini-3.8-flash-high')).toBe('gemini');
+      expect(getModelEngineKey('gemini-4-hydrogen-high')).toBe('gemini');
       expect(getModelEngineKey('', 'agy')).toBe('gemini');
       expect(getModelEngineKey(null, 'gemini')).toBe('gemini');
-      expect(getEngineLabel('gemini-3.8-flash-high')).toBe('Gemini');
+      expect(getEngineLabel('gemini-4-hydrogen-high')).toBe('Gemini');
     });
 
     it('detects codex engine from model or engine name', () => {
@@ -78,8 +86,8 @@ describe('ModelBadge component and helpers', () => {
 
   describe('getBadgeTitle', () => {
     it('combines engine, profile, and model', () => {
-      expect(getBadgeTitle('gemini-3.8-flash-high', 'agy', 'my-profile')).toBe(
-        'Gemini / my-profile / gemini-3.8-flash-high',
+      expect(getBadgeTitle('gemini-4-hydrogen-high', 'agy', 'my-profile')).toBe(
+        'Gemini / my-profile / gemini-4-hydrogen-high',
       );
     });
 
@@ -100,26 +108,31 @@ describe('ModelBadge component and helpers', () => {
     it('renders with profileName: engine icon, profile, separator, and model name', () => {
       render(
         <ModelBadge
-          model="gemini-3.8-flash-high"
+          model="gemini-4-hydrogen-high"
           profileName="gemini-prod"
         />,
       );
       const badge = screen.getByTestId('model-badge');
 
       expect(badge).toHaveTextContent('gemini-prod');
-      expect(badge).toHaveTextContent('Gemini Flash · high');
+      expect(badge).toHaveTextContent('Gemini 4 Hydrogen · high');
       expect(badge).not.toHaveTextContent('undefined');
-      expect(badge).toHaveAttribute('title', 'Gemini / gemini-prod / gemini-3.8-flash-high');
+      expect(badge).toHaveAttribute('title', 'Gemini / gemini-prod / gemini-4-hydrogen-high');
       expect(badge).toHaveClass('badge-model-gemini');
     });
 
-    it('renders without profile: does not render profile or undefined', () => {
+    it('renders a legacy run model without crashing', () => {
       render(<ModelBadge model="gemini-3.8-flash-high" />);
+      expect(screen.getByTestId('model-badge')).toHaveTextContent('Gemini Flash · high');
+    });
+
+    it('renders without profile: does not render profile or undefined', () => {
+      render(<ModelBadge model="gemini-4-hydrogen-high" />);
       const badge = screen.getByTestId('model-badge');
 
-      expect(badge).toHaveTextContent('Gemini Flash · high');
+      expect(badge).toHaveTextContent('Gemini 4 Hydrogen · high');
       expect(badge).not.toHaveTextContent('undefined');
-      expect(badge).toHaveAttribute('title', 'Gemini / gemini-3.8-flash-high');
+      expect(badge).toHaveAttribute('title', 'Gemini / gemini-4-hydrogen-high');
       expect(badge).toHaveClass('badge-model-gemini');
       expect(screen.queryByTestId('model-badge-profile')).toBeNull();
     });

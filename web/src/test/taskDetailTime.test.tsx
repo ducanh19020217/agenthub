@@ -37,7 +37,7 @@ describe('TaskDetailPage - Invalid time handling', () => {
           id: 'run-invalid',
           taskId: 'p1~t1',
           engine: 'agy',
-          model: 'gemini-3.8-flash-high',
+          model: 'gemini-4-hydrogen-high',
           profileName: 'g1',
           outcome: 'done',
           startedAt: 'invalid-date-xyz',

@@ -78,8 +78,8 @@ describe('Contract Alignment Tests', () => {
 
   it('2. getConfig và updateConfig gửi và nhận schema phẳng (modelChainHard, modelChainEasy, defaultTimeout)', async () => {
     const serverConfig = {
-      modelChainHard: ['gemini-3.8-flash-high', 'codex:gpt-5.6-luna'],
-      modelChainEasy: ['gemini-3.8-flash-medium', 'codex:gpt-5.6-luna'],
+      modelChainHard: ['gemini-4-hydrogen-high', 'codex:gpt-5.6-luna'],
+      modelChainEasy: ['gemini-4-hydrogen-medium', 'codex:gpt-5.6-luna'],
       defaultTimeout: 10800,
     };
 
@@ -99,19 +99,19 @@ describe('Contract Alignment Tests', () => {
     });
 
     const config = await getConfig();
-    expect(config.modelChainHard).toEqual(['gemini-3.8-flash-high', 'codex:gpt-5.6-luna']);
-    expect(config.modelChainEasy).toEqual(['gemini-3.8-flash-medium', 'codex:gpt-5.6-luna']);
+    expect(config.modelChainHard).toEqual(['gemini-4-hydrogen-high', 'codex:gpt-5.6-luna']);
+    expect(config.modelChainEasy).toEqual(['gemini-4-hydrogen-medium', 'codex:gpt-5.6-luna']);
     expect(config.defaultTimeout).toBe(10800);
 
     const updated = await updateConfig({
-      modelChainHard: ['claude-opus-4-6-thinking'],
-      modelChainEasy: ['gemini-3.8-flash-low'],
+      modelChainHard: ['gemini-4-hydrogen-xhigh'],
+      modelChainEasy: ['gemini-4-hydrogen-low'],
       defaultTimeout: 7200,
     });
 
     expect(sentBody).toMatchObject({
-      modelChainHard: ['claude-opus-4-6-thinking'],
-      modelChainEasy: ['gemini-3.8-flash-low'],
+      modelChainHard: ['gemini-4-hydrogen-xhigh'],
+      modelChainEasy: ['gemini-4-hydrogen-low'],
       defaultTimeout: 7200,
     });
     expect(updated.defaultTimeout).toBe(7200);

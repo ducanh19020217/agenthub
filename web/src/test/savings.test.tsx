@@ -45,7 +45,7 @@ const report: SavingsReport = {
       title: 'Task không có thay đổi dòng',
       projectId: 'demo',
       status: 'done',
-      model: 'gemini-3.8-flash-high',
+      model: 'gemini-4-hydrogen-high',
       engine: 'agy',
       linesAdded: 0,
       linesDeleted: 0,
@@ -105,9 +105,9 @@ describe('SavingsPage', () => {
     expect(badges[0]).toHaveClass('badge-model-codex');
     expect(badges[0]).toHaveClass('whitespace-nowrap');
 
-    // Second task: gemini-3.8-flash-high -> Gemini Flash · high
-    expect(badges[1]).toHaveTextContent('Gemini Flash · high');
-    expect(badges[1]).toHaveAttribute('title', 'Gemini / gemini-3.8-flash-high');
+    // Second task: gemini-4-hydrogen-high -> Gemini 4 Hydrogen · high
+    expect(badges[1]).toHaveTextContent('Gemini 4 Hydrogen · high');
+    expect(badges[1]).toHaveAttribute('title', 'Gemini / gemini-4-hydrogen-high');
     expect(badges[1]).toHaveClass('badge-model-gemini');
     expect(badges[1]).toHaveClass('whitespace-nowrap');
   });
@@ -166,7 +166,7 @@ describe('SavingsPage', () => {
           title: 'Task added lines only',
           projectId: 'demo',
           status: 'done',
-          model: 'gemini-3.8-flash-high',
+          model: 'gemini-4-hydrogen-high',
           engine: 'agy',
           linesAdded: 15,
           linesDeleted: 0,

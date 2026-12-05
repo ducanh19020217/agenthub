@@ -454,6 +454,16 @@ function isDescendant(parent: string, candidate: string): boolean {
   return relative === '' || (!relative.startsWith('..') && !path.isAbsolute(relative));
 }
 
+/** Codex rejects output paths whose parent traverses a symlink, so pass its real directory path. */
+export function resolveOutputPath(p: string): string {
+  try { fs.mkdirSync(path.dirname(p), { recursive: true }); } catch { /* preserve original path on failure */ }
+  try {
+    return path.join(fs.realpathSync(path.dirname(p)), path.basename(p));
+  } catch {
+    return p;
+  }
+}
+
 export class CodexEngine implements Engine {
   id = 'codex' as const;
 
@@ -544,7 +554,7 @@ export class CodexEngine implements Engine {
     if (opts.codexApproval) {
       args.splice(-1, 0, '-c', `approval_policy=${opts.codexApproval}`);
     }
-    if (opts.outputPath) args.splice(-1, 0, '--output-last-message', opts.outputPath);
+    if (opts.outputPath) args.splice(-1, 0, '--output-last-message', resolveOutputPath(opts.outputPath));
 
     const logDir = path.dirname(opts.logPath);
     if (!fs.existsSync(logDir)) {

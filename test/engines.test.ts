@@ -8,6 +8,7 @@ import {
   lastNLines,
   AgyEngine,
   CodexEngine,
+  resolveOutputPath,
   canRunBubblewrap,
   findBubblewrap,
   escapeTomlString,
@@ -166,6 +167,43 @@ describe('lastNLines', () => {
 });
 
 describe('CodexEngine sandbox configuration', () => {
+  it('passes a real parent directory to --output-last-message when outputPath traverses a symlink', async () => {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'agenthub-codex-output-'));
+    try {
+      const realDir = path.join(tmp, 'real');
+      const linkDir = path.join(tmp, 'link');
+      fs.mkdirSync(realDir);
+      fs.symlinkSync(realDir, linkDir, 'dir');
+      const mockCli = path.join(tmp, 'mock-cli.mjs');
+      fs.writeFileSync(mockCli, '#!/usr/bin/env node\nconsole.log(JSON.stringify(process.argv.slice(2)));\n', { mode: 0o755 });
+      const outputPath = path.join(linkDir, 'sub', 'out.json');
+      const logPath = path.join(tmp, 'run.log');
+      const child = new CodexEngine(mockCli).spawn({
+        profile: { name: 'test-codex', engine: 'codex', kind: 'default', home: null, email: null, enabled: 1 } as never,
+        model: 'gpt-5.6-luna', cwd: tmp, prompt: 'test', logPath, outputPath,
+      });
+      await new Promise<void>((resolve, reject) => {
+        child.once('error', reject);
+        child.once('exit', (code) => code === 0 ? resolve() : reject(new Error(`mock CLI exited ${code}`)));
+      });
+      const args = JSON.parse(fs.readFileSync(logPath, 'utf8').trim()) as string[];
+      const resolved = args[args.indexOf('--output-last-message') + 1];
+      expect(resolved).toBe(path.join(fs.realpathSync(realDir), 'sub', 'out.json'));
+      expect(resolved).not.toContain('/link/');
+      expect(outputPath).toBe(path.join(linkDir, 'sub', 'out.json'));
+    } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
+  });
+
+  it('falls back to the input output path when its parent cannot be resolved', () => {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'agenthub-codex-output-fallback-'));
+    try {
+      const notDirectory = path.join(tmp, 'file');
+      fs.writeFileSync(notDirectory, 'file');
+      const outputPath = path.join(notDirectory, 'sub', 'out.json');
+      expect(resolveOutputPath(outputPath)).toBe(outputPath);
+    } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
+  });
+
   it('keeps small Agy prompts in argv and spills large prompts to an ignored prompt file', async () => {
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'agenthub-agy-prompt-'));
     try {

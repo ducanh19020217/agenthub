@@ -6,8 +6,8 @@ import { promisify } from 'node:util';
 import type { TaskRow, ProjectRow, ProfileRow } from './db/index.js';
 import type { AgentHubConfig } from './config.js';
 import type { Engine } from './engines/index.js';
-import { CLAUDE_REVIEW_ENGINE_KEY } from './engines/claude-review.js';
 import { projectSettings } from './projects/settings.js';
+import { defaultReviewerOrder, selectReviewerEngine } from './reviewer-select.js';
 import { parseRemote } from './integrations/gitea/client.js';
 import { HttpError } from './services/index.js';
 import {
@@ -1199,65 +1199,17 @@ async function runAuditAgentForTask(
     ? currentSettings.review.order
     : (deps.config?.reviewer?.order && deps.config.reviewer.order.length > 0)
       ? deps.config.reviewer.order
-      : [
-          { engine: 'codex', model: 'gpt-5.6-luna', profiles: [] },
-          { engine: 'claude', model: 'sonnet', profiles: [] },
-        ];
-
-  let chosenEngine: Engine | undefined;
-  let chosenProfile: ProfileRow | undefined;
-  let chosenModel = 'gpt-5.6-luna';
+      : defaultReviewerOrder;
 
   const enabledProfiles = deps.profileRepo?.getEnabled() || [];
-
-  // The arbiter must be a different engine than the auditor it second-guesses.
-  const auditOrder = arbiter
-    ? [
-        ...reviewerOrder,
-        { engine: 'claude' as const, model: 'sonnet', profiles: [] },
-        { engine: 'codex' as const, model: 'gpt-5.6-luna', profiles: [] },
-      ].filter((item) => item.engine !== arbiter.excludeEngine)
-    : reviewerOrder;
-
-  for (const item of auditOrder) {
-    const engineKey = item.engine === 'claude' ? CLAUDE_REVIEW_ENGINE_KEY : 'codex';
-    const engine = deps.engines?.get(engineKey) || (item.engine === 'codex' ? deps.engines?.get('codex') : undefined);
-    if (!engine) continue;
-
-    const family = item.engine === 'claude' ? 'claude' : 'codex';
-    const candidates = enabledProfiles.filter((p) => {
-      if (p.engine !== item.engine) return false;
-      if (item.profiles && item.profiles.length > 0 && !(item.profiles as readonly string[]).includes(p.name)) return false;
-      if (p.authState != null && p.authState !== 'ok') return false;
-      if (deps.quotaService?.isExhausted(p.name, family)) return false;
-      return true;
-    });
-
-    if (candidates.length > 0) {
-      chosenEngine = engine;
-      chosenProfile = candidates[0];
-      chosenModel = item.model || (item.engine === 'claude' ? 'sonnet' : 'gpt-5.6-luna');
-      break;
-    }
-  }
-
-  // Fallback: search any engine in deps.engines that has an enabled profile
-  if (!arbiter && (!chosenEngine || !chosenProfile)) {
-    if (deps.engines) {
-      for (const [key, engine] of deps.engines.entries()) {
-        const engName = key === CLAUDE_REVIEW_ENGINE_KEY ? 'claude' : 'codex';
-        const p = enabledProfiles.find(
-          (prof) => prof.engine === engName && !deps.quotaService?.isExhausted(prof.name, engName),
-        );
-        if (p) {
-          chosenEngine = engine;
-          chosenProfile = p;
-          chosenModel = engName === 'claude' ? 'sonnet' : 'gpt-5.6-luna';
-          break;
-        }
-      }
-    }
-  }
+  const selection = selectReviewerEngine(reviewerOrder, {
+    engines: deps.engines,
+    profiles: enabledProfiles,
+    isExhausted: (name, family) => Boolean(deps.quotaService?.isExhausted(name, family)),
+  }, arbiter);
+  const chosenEngine = selection?.engine;
+  const chosenProfile = selection?.profile;
+  const chosenModel = selection?.model || 'gpt-5.6-luna';
 
   if (!chosenEngine || !chosenProfile) {
     return {

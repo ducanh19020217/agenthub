@@ -352,6 +352,12 @@ export async function getProjects(): Promise<Project[]> {
 
 export const getProject = (id: string) => apiFetch<Project>(`/api/projects/${encodeURIComponent(id)}`);
 
+export type AssetStyleSuggestion = { style: string; summary: string; engine: string; model: string; profile: string };
+export const suggestAssetStyle = (projectId: string, current?: string) =>
+  apiFetch<AssetStyleSuggestion>(`/api/projects/${encodeURIComponent(projectId)}/assets/style-suggestion`, {
+    method: 'POST', body: JSON.stringify(current ? { current } : {}), timeoutMs: 260_000,
+  });
+
 export const getProjectGitStatus = (projectId: string) =>
   apiFetch<ProjectGitStatus>(`/api/projects/${encodeURIComponent(projectId)}/git`);
 

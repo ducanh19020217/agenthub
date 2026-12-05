@@ -96,6 +96,17 @@ describe('AgentHub HTTP API Endpoints', () => {
     expect(res.body).toContain('chưa build web');
   });
 
+  it('returns 404 for asset style suggestions on an unknown project', async () => {
+    const res = await server.inject({
+      method: 'POST',
+      url: '/api/projects/missing/assets/style-suggestion',
+      headers: authHeaders(),
+      payload: { current: 'existing style' },
+    });
+    expect(res.statusCode).toBe(404);
+    expect(JSON.parse(res.body).message).toContain('không tồn tại');
+  });
+
   it('marks legacy merge unavailable when its base worktree is missing', async () => {
     ctx.projectRepo.insert({
       id: 'legacy-merge',

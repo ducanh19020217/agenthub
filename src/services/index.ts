@@ -97,6 +97,7 @@ import { ReviewChainSchema, isAutomatedStep, parseReviewChain, type ReviewChainS
 import { isAutoReviewer, parseFollowUpItems } from '../reviewer.js';
 import { AvatarService, type AvatarResult } from '../avatar.js';
 import { isKnownModel } from '../quota/index.js';
+import { suggestAssetStyle } from '../style-suggestion.js';
 import { isValidReviewerModel, ReviewerArbiterSchema, ReviewerFallbackSchema, ReviewerOrderSchema, reviewerSettingsFromLegacy } from '../reviewer-config.js';
 import { SetupManager } from '../tools/setup.js';
 import { createNewGitProject, inspectProject, readClaudeSessionExcerpt } from '../projects/inspect.js';
@@ -2269,6 +2270,21 @@ export class AppService {
       throw new HttpError(404, 'not_found', `Project "${id}" không tồn tại`);
     }
     return { ...apiProject(proj, this.config.hubHome, this.ciRepo), afterMerge: this.config.deploy?.[proj.id] || null } as ProjectRow;
+  }
+
+  async suggestProjectAssetStyle(id: string, current?: string) {
+    const project = this.projectRepo.get(id);
+    if (!project) throw new HttpError(404, 'not_found', `Project "${id}" không tồn tại`);
+    const quotaService = this.scheduler.getQuotaService();
+    return suggestAssetStyle({
+      project,
+      profiles: this.profileRepo.getEnabled(),
+      engines: this.scheduler.getEngines(),
+      isExhausted: (name, family) => quotaService.isExhausted(name, family),
+      markQuota: (name, family, seconds, reason) => { quotaService.mark(name, family, seconds, reason); },
+      hubHome: this.config.hubHome,
+      config: this.config,
+    }, current);
   }
 
   getDeployStatus(id: string) {

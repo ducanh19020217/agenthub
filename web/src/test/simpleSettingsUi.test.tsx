@@ -266,6 +266,24 @@ describe('Simple Settings UI (f-simple-settings-ui)', () => {
   });
 
   describe('2. ProjectSettingsDrawer Effective Config & AutoMerge Checklist', () => {
+    it('shows an AI style suggestion and applies it to the draft textarea', async () => {
+      vi.spyOn(client, 'suggestAssetStyle').mockResolvedValue({ style: 'soft watercolor, muted colors', summary: 'Tông màu dịu và nét vẽ mềm.', engine: 'codex', model: 'gpt-5.6-luna', profile: 'codex-1' });
+      renderWithProviders(<ProjectSettingsDrawer project={mockProject} isOpen={true} onClose={vi.fn()} />);
+      const suggestButton = await screen.findByRole('button', { name: '✨ AI gợi ý' });
+      fireEvent.click(suggestButton);
+      expect(await screen.findByText('Tông màu dịu và nét vẽ mềm.')).toBeInTheDocument();
+      expect(screen.getByText('soft watercolor, muted colors')).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: 'Dùng gợi ý này' }));
+      expect(screen.getByRole('textbox', { name: 'Phong cách chung của game (tuỳ chọn)' })).toHaveValue('soft watercolor, muted colors');
+    });
+
+    it('shows API errors inline for AI style suggestions', async () => {
+      vi.spyOn(client, 'suggestAssetStyle').mockRejectedValue(new Error('Không tìm thấy AI khả dụng'));
+      renderWithProviders(<ProjectSettingsDrawer project={mockProject} isOpen={true} onClose={vi.fn()} />);
+      fireEvent.click(await screen.findByRole('button', { name: '✨ AI gợi ý' }));
+      expect(await screen.findByText('Không tìm thấy AI khả dụng')).toBeInTheDocument();
+    });
+
     it('shows image guidance, lets the user customize the ordered chain, and renders translated effective assets', async () => {
       vi.spyOn(client, 'getModelOptions').mockResolvedValue({
         suggestions: [], configured: [],

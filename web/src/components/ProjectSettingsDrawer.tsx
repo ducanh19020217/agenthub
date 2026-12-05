@@ -66,6 +66,7 @@ import {
   getEffectiveConfig,
   getDepartments,
   getOpenProjectSources, getGiteaStatus, syncGitea, saveGiteaToken, getRemoteDeployStatus, triggerRemoteDeploy, saveRemoteDeployEnv, getProjectGitStatus, getTasks,
+  suggestAssetStyle,
 } from '../api/client';
 
 export interface StructuredCheckItem {
@@ -396,6 +397,9 @@ export const ProjectSettingsDrawer: React.FC<ProjectSettingsDrawerProps> = ({
     defaultProjectSettings(),
   );
   const [assetsCustomOrder, setAssetsCustomOrder] = useState(false);
+  const [styleSuggestion, setStyleSuggestion] = useState<{ style: string; summary: string; engine: string; model: string; profile: string } | null>(null);
+  const [styleSuggestionRunning, setStyleSuggestionRunning] = useState(false);
+  const [styleSuggestionError, setStyleSuggestionError] = useState('');
   const [draftChecks, setDraftChecks] = useState<string>('');
   const [structuredChecks, setStructuredChecks] = useState<StructuredCheckItem[]>([]);
   const [showRawJsonReview, setShowRawJsonReview] = useState(false);
@@ -1772,7 +1776,34 @@ export const ProjectSettingsDrawer: React.FC<ProjectSettingsDrawerProps> = ({
             <fieldset disabled={!modelOptions?.imageSupport?.available} className="space-y-3 disabled:opacity-60">
               <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={draftSettings.assets?.enabled ?? false} onChange={(e) => setDraftSettings((s) => ({ ...s, assets: { ...s.assets, enabled: e.target.checked } }))} /> {t('projects.assetsEnabled')}</label>
               <label className="block text-xs">{t('projects.assetsOutputDir')}<input aria-label={t('projects.assetsOutputDir')} className="mt-1 w-full rounded border border-[var(--t-border)] bg-[var(--t-surface-2)] p-2" value={draftSettings.assets?.outputDir ?? ''} placeholder="assets/generated" onChange={(e) => setDraftSettings((s) => ({ ...s, assets: { ...s.assets, outputDir: e.target.value } }))} /><span className="mt-1 block text-[var(--t-text-3)]">{t('projects.assetsOutputDirHelp')}</span></label>
-              <label className="block text-xs">{t('projects.assetsStyle')}<textarea aria-label={t('projects.assetsStyle')} placeholder={t('projects.assetsStylePlaceholder')} className="mt-1 w-full rounded border border-[var(--t-border)] bg-[var(--t-surface-2)] p-2" rows={3} value={draftSettings.assets?.stylePrompt ?? ''} onChange={(e) => setDraftSettings((s) => ({ ...s, assets: { ...s.assets, stylePrompt: e.target.value } }))} /><span className="mt-1 block text-[var(--t-text-3)]">{t('projects.assetsStyleHelp')}</span></label>
+            </fieldset>
+            <div className="space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <label htmlFor="project-assets-style" className="text-xs">{t('projects.assetsStyle')}</label>
+                <Button type="button" size="sm" variant="secondary" disabled={styleSuggestionRunning || !project?.id} onClick={async () => {
+                  if (!project?.id) return;
+                  setStyleSuggestionRunning(true); setStyleSuggestionError(''); setStyleSuggestion(null);
+                  try { setStyleSuggestion(await suggestAssetStyle(project.id, draftSettings.assets?.stylePrompt?.trim() || undefined)); }
+                  catch (error) { setStyleSuggestionError(error instanceof Error ? error.message : String(error)); }
+                  finally { setStyleSuggestionRunning(false); }
+                }}>
+                  {styleSuggestionRunning ? t('projects.assetsStyleReading') : t('projects.assetsStyleSuggest')}
+                </Button>
+              </div>
+              <textarea id="project-assets-style" aria-label={t('projects.assetsStyle')} placeholder={t('projects.assetsStylePlaceholder')} className="w-full rounded border border-[var(--t-border)] bg-[var(--t-surface-2)] p-2" rows={3} value={draftSettings.assets?.stylePrompt ?? ''} onChange={(e) => setDraftSettings((s) => ({ ...s, assets: { ...s.assets, stylePrompt: e.target.value } }))} />
+              <span className="block text-xs text-[var(--t-text-3)]">{t('projects.assetsStyleHelp')}</span>
+              {styleSuggestionError && <p role="alert" className="text-xs text-[var(--t-crit)]">{styleSuggestionError}</p>}
+              {styleSuggestion && <div className="space-y-2 rounded border border-[var(--t-border)] p-3 text-xs" data-testid="asset-style-suggestion">
+                <p>{styleSuggestion.summary}</p>
+                <pre className="whitespace-pre-wrap rounded bg-[var(--t-surface-2)] p-2 font-mono">{styleSuggestion.style}</pre>
+                <p className="text-[var(--t-text-3)]">{styleSuggestion.engine} · {styleSuggestion.model} · {styleSuggestion.profile}</p>
+                <div className="flex gap-2">
+                  <Button type="button" size="sm" onClick={() => { setDraftSettings((s) => ({ ...s, assets: { ...s.assets, stylePrompt: styleSuggestion.style } })); setStyleSuggestion(null); }}>{t('projects.assetsStyleUse')}</Button>
+                  <Button type="button" size="sm" variant="secondary" onClick={() => setStyleSuggestion(null)}>{t('projects.assetsStyleDismiss')}</Button>
+                </div>
+              </div>}
+            </div>
+            <fieldset disabled={!modelOptions?.imageSupport?.available} className="space-y-3 disabled:opacity-60">
               <div>
                 <div className="text-xs font-semibold mb-1">{t('projects.assetsModelChain')}</div>
                 <p className="mb-2 text-xs text-[var(--t-text-3)]">{t('projects.assetsOrderExplanation')}</p>

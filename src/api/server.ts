@@ -6,7 +6,7 @@ import { ServerResponse } from 'node:http';
 import Fastify, { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import fastifyWebsocket from '@fastify/websocket';
 import fastifyStatic from '@fastify/static';
-import { ZodError } from 'zod';
+import { ZodError, z } from 'zod';
 import { AgentHubConfig } from '../config.js';
 import { getOrCreateToken, registerSecurityHooks } from '../auth.js';
 import { AppService, HttpError } from '../services/index.js';
@@ -370,6 +370,12 @@ export async function createServer(
 
   fastify.post('/api/projects/inspect', async (req: FastifyRequest) => service.inspectProject(req.body));
   fastify.post('/api/projects/inspect-git', async (req: FastifyRequest) => service.inspectProjectGit(req.body));
+
+  fastify.post('/api/projects/:id/assets/style-suggestion', async (req: FastifyRequest) => {
+    const { id } = req.params as { id: string };
+    const body = z.object({ current: z.string().optional() }).optional().parse(req.body);
+    return service.suggestProjectAssetStyle(id, body?.current);
+  });
 
   fastify.post('/api/projects/:id/guidance', async (req: FastifyRequest) => {
     const { id } = req.params as { id: string };

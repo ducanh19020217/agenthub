@@ -252,7 +252,7 @@ export interface PublishSettings {
 
 /** Mirrors src/projects/settings.ts. */
 export interface ProjectSettings {
-  assets?: { enabled?: boolean; outputDir?: string; size?: string; format?: 'png' | 'jpg' | 'webp'; stylePrompt?: string; modelChain?: string[]; allowedProfiles?: string[] };
+  assets?: { enabled?: boolean; outputDir?: string; stylePrompt?: string; modelChain?: string[]; allowedProfiles?: string[] };
   preset?: 'safe' | 'balanced' | 'auto' | 'custom' | string;
   autoFixOnFail?: boolean;
   planning?: { requireApproval?: boolean; approvalMinTasks?: number };
@@ -1067,7 +1067,8 @@ export interface ModelOptions {
   suggestions: string[];
   configured: string[];
   models?: DiscoveredModel[];
-  imageModels?: Array<{ id: string; name: string; engine: 'agy' | 'codex'; capability: 'image'; profiles: string[]; available: boolean }>;
+  imageModels?: Array<{ id: string; name: string; displayName?: string; engine: 'agy' | 'codex'; capability: 'image'; profiles: string[]; available: boolean }>;
+  defaultImageModelChain?: string[];
   imageSupport?: { available: boolean; reason: string | null; profiles: string[] };
 }
 
@@ -1243,6 +1244,8 @@ export interface CreateTaskInput {
   baseRef?: string;
   branch?: string;
   modelChain?: string[];
+  assetSize?: string;
+  assetFormat?: 'png' | 'jpg' | 'webp';
   start?: boolean;
   createTicket?: { sourceId?: string };
 }
@@ -1382,8 +1385,6 @@ export interface EffectiveConfigResponse {
   assets?: {
     enabled?: EffectiveValue<boolean>;
     outputDir?: EffectiveValue<string>;
-    size?: EffectiveValue<string>;
-    format?: EffectiveValue<'png' | 'jpg' | 'webp'>;
     stylePrompt?: EffectiveValue<string>;
     modelChain?: EffectiveValue<string[]>;
     allowedProfiles?: EffectiveValue<string[]>;

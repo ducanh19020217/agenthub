@@ -7,6 +7,7 @@ import { TaskLevel } from '../types/api';
 import { ArrowLeft, Eye, Edit3, Plus, AlertCircle } from 'lucide-react';
 import { useLocale } from '../context/LocaleContext';
 import { useTour } from '../components/tour/TourContext';
+import { ImageSourceOrderList } from '../components/ImageSourceOrderList';
 
 export const CreateTaskPage: React.FC = () => {
   const { t } = useLocale();
@@ -23,6 +24,9 @@ export const CreateTaskPage: React.FC = () => {
   const [selectedDeps, setSelectedDeps] = useState<string[]>([]);
   const [startImmediately, setStartImmediately] = useState(false);
   const [modelChain, setModelChain] = useState<string[]>([]);
+  const [assetOverrideOrder, setAssetOverrideOrder] = useState(false);
+  const [assetSize, setAssetSize] = useState('');
+  const [assetFormat, setAssetFormat] = useState<'' | 'png' | 'jpg' | 'webp'>('');
   const [kind, setKind] = useState<'code' | 'asset'>('code');
   const [createTicket, setCreateTicket] = useState(false);
   const [activeTab, setActiveTab] = useState<'edit' | 'preview'>('edit');
@@ -49,6 +53,7 @@ export const CreateTaskPage: React.FC = () => {
   const { data: effectiveConfig } = useQuery({ queryKey: ['effective-config', projectId], queryFn: () => getEffectiveConfig(projectId), enabled: Boolean(projectId) });
   const imageAvailable = modelOptions?.imageSupport?.available === true;
   const assetEnabled = effectiveConfig?.assets?.enabled?.value === true;
+  const defaultImageModelChain = modelOptions?.defaultImageModelChain?.length ? modelOptions.defaultImageModelChain : ['image:agy:gemini-nano-banana-2.1', 'image:codex:gpt-image'];
   const openProject = selectedProject?.settings?.openproject;
   const openProjectSource = openProject?.sourceId ? openProjectSources.find((source) => source.id === openProject.sourceId) : undefined;
   const modelSuggestions = React.useMemo(() => {
@@ -136,6 +141,10 @@ export const CreateTaskPage: React.FC = () => {
       setErrorMsg(t('createTask.titleError'));
       return;
     }
+    if (kind === 'asset' && assetSize && !/^\d{1,5}x\d{1,5}$/.test(assetSize)) {
+      setErrorMsg(t('createTask.assetSizeInvalid'));
+      return;
+    }
 
     mutation.mutate({
       project: projectId,
@@ -145,8 +154,10 @@ export const CreateTaskPage: React.FC = () => {
       level,
       body: body.trim(),
       dependsOn: selectedDeps,
-      modelChain: modelChain.length > 0 ? modelChain : undefined,
+      ...((kind === 'asset' ? assetOverrideOrder && modelChain.length > 0 : modelChain.length > 0) ? { modelChain } : {}),
       ...(kind === 'asset' ? { kind: 'asset' as const } : {}),
+      ...(kind === 'asset' && assetSize ? { assetSize } : {}),
+      ...(kind === 'asset' && assetFormat ? { assetFormat } : {}),
       start: startImmediately,
       createTicket: createTicket ? (openProject?.sourceId ? { sourceId: openProject.sourceId } : {}) : undefined,
     });
@@ -239,9 +250,19 @@ export const CreateTaskPage: React.FC = () => {
             <label className="block text-xs font-semibold text-[var(--t-text)] uppercase tracking-wider mb-2">{t('createTask.kindLabel')}</label>
             <div className="flex gap-4 text-sm">
               <label className="flex items-center gap-2"><input type="radio" name="task-kind" checked={kind === 'code'} onChange={() => { setKind('code'); setModelChain([]); }} /> Code</label>
-              <label className={`flex items-center gap-2 ${assetEnabled && imageAvailable ? '' : 'opacity-50'}`}><input aria-label="Asset" type="radio" name="task-kind" checked={kind === 'asset'} disabled={!assetEnabled || !imageAvailable} onChange={() => { setKind('asset'); setModelChain([]); }} /> Asset</label>
+              <label className={`flex items-center gap-2 ${assetEnabled && imageAvailable ? '' : 'opacity-50'}`}><input aria-label="Asset" type="radio" name="task-kind" checked={kind === 'asset'} disabled={!assetEnabled || !imageAvailable} onChange={() => { setKind('asset'); setModelChain([]); setAssetOverrideOrder(false); }} /> Asset</label>
             </div>
-            {kind === 'asset' && <p className="text-xs text-[var(--t-text-3)] mt-1">{(modelOptions?.imageModels || []).filter((m) => m.available).map((m) => <label key={m.id} className="mr-3 inline-flex items-center gap-1"><input type="checkbox" checked={modelChain.includes(m.id)} onChange={(e) => setModelChain((chain) => e.target.checked ? [...chain, m.id] : chain.filter((id) => id !== m.id))} />{m.name}</label>)}</p>}
+            {kind === 'asset' && <div className="mt-3 space-y-3">
+              <div className="space-y-2 text-xs">
+                <label className="flex items-center gap-2"><input type="radio" name="asset-order-override" checked={!assetOverrideOrder} onChange={() => setAssetOverrideOrder(false)} />{t('createTask.assetUseProjectOrder')}</label>
+                <label className="flex items-center gap-2"><input type="radio" name="asset-order-override" checked={assetOverrideOrder} onChange={() => { if (!assetOverrideOrder) { const knownIds = new Set((modelOptions?.imageModels || []).map((source) => source.id)); const projectChain = (selectedProject?.settings?.assets?.modelChain || []).filter((id) => knownIds.has(id)); setModelChain(projectChain.length ? projectChain : defaultImageModelChain); } setAssetOverrideOrder(true); }} />{t('createTask.assetOverrideOrder')}</label>
+                <p className="text-xs text-[var(--t-text-3)]">{t('projects.assetsOrderExplanation')}</p>
+                {assetOverrideOrder && <ImageSourceOrderList sources={modelOptions?.imageModels || []} value={modelChain} onChange={setModelChain} emptyWarning={t('projects.assetsNoSourceEnabled')} moveUpLabel={t('projects.assetsMoveUp')} moveDownLabel={t('projects.assetsMoveDown')} toggleLabel={(name) => t('projects.assetsToggleSource', { name })} accountsLabel={(count) => t('projects.assetsUsableAccounts', { count })} />}
+              </div>
+              <label className="block text-xs">{t('createTask.assetSize')}<input aria-label={t('createTask.assetSize')} className="mt-1 w-full rounded border border-[var(--t-border)] bg-[var(--t-surface-2)] p-2" placeholder={t('createTask.assetSizePlaceholder')} value={assetSize} onChange={(event) => setAssetSize(event.target.value)} /></label>
+              {assetSize && !/^\d{1,5}x\d{1,5}$/.test(assetSize) && <p role="alert" className="text-xs text-[var(--t-crit)]">{t('createTask.assetSizeInvalid')}</p>}
+              <label className="block text-xs">{t('createTask.assetFormat')}<select aria-label={t('createTask.assetFormat')} className="mt-1 w-full rounded border border-[var(--t-border)] bg-[var(--t-surface-2)] p-2" value={assetFormat} onChange={(event) => setAssetFormat(event.target.value as typeof assetFormat)}><option value="">{t('createTask.assetFormatPlaceholder')}</option><option value="png">PNG</option><option value="jpg">JPG</option><option value="webp">WebP</option></select></label>
+            </div>}
           </div>
 
           {/* Title */}
@@ -369,6 +390,7 @@ export const CreateTaskPage: React.FC = () => {
 
           {/* Body with Markdown Live Preview */}
           <div className="space-y-2">
+            {kind === 'asset' && <p className="text-xs text-[var(--t-text-3)]">{t('createTask.assetBodyHint')}</p>}
             <div className="flex items-center justify-between">
               <label className="block text-xs font-semibold text-[var(--t-text)] uppercase tracking-wider">
                 {t('createTask.bodyLabel')}

@@ -45,6 +45,7 @@ import { useLocale } from '../context/LocaleContext';
 import { formatDateTime, formatIsoTitle } from '../lib/time';
 import { UI_Z_INDEX } from './ui/layers';
 import { ModelBadge } from './ModelBadge';
+import { ImageSourceOrderList, resolveImageSourceName } from './ImageSourceOrderList';
 import { InfoTooltip } from './tour/InfoTooltip';
 import { Department, Project, ProjectMerge, ProjectSettings, UpdateProjectInput, PresetLevel } from '../types/api';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -222,6 +223,13 @@ function normalizeProjectSettings(settings?: Partial<NonNullable<Project['settin
     remoteDeploy: { ...defaults.remoteDeploy, ...settings?.remoteDeploy, enabled: settings?.remoteDeploy?.enabled ?? false, trigger: settings?.remoteDeploy?.trigger ?? 'manual', steps: settings?.remoteDeploy?.steps ?? [], healthChecks: settings?.remoteDeploy?.healthChecks ?? [], waitMinutes: settings?.remoteDeploy?.waitMinutes ?? 15 },
     ci: { ...defaults.ci, ...settings?.ci },
     notifications: { ...defaults.notifications, ...settings?.notifications },
+    assets: settings?.assets ? {
+      enabled: settings.assets.enabled,
+      outputDir: settings.assets.outputDir,
+      stylePrompt: settings.assets.stylePrompt,
+      modelChain: settings.assets.modelChain,
+      allowedProfiles: settings.assets.allowedProfiles,
+    } : undefined,
     references: settings?.references ?? defaults.references,
     reviewChecklist: settings?.reviewChecklist ?? defaults.reviewChecklist,
   };
@@ -380,10 +388,14 @@ export const ProjectSettingsDrawer: React.FC<ProjectSettingsDrawerProps> = ({
     queryFn: getModelOptions,
     staleTime: 30_000,
   });
+  const defaultImageModelChain = modelOptions?.defaultImageModelChain?.length
+    ? modelOptions.defaultImageModelChain
+    : ['image:agy:gemini-nano-banana-2.1', 'image:codex:gpt-image'];
 
   const [draftSettings, setDraftSettings] = useState<ProjectSettings>(
     defaultProjectSettings(),
   );
+  const [assetsCustomOrder, setAssetsCustomOrder] = useState(false);
   const [draftChecks, setDraftChecks] = useState<string>('');
   const [structuredChecks, setStructuredChecks] = useState<StructuredCheckItem[]>([]);
   const [showRawJsonReview, setShowRawJsonReview] = useState(false);
@@ -590,6 +602,7 @@ export const ProjectSettingsDrawer: React.FC<ProjectSettingsDrawerProps> = ({
 
   const resetDraftState = (targetProject: Project) => {
     setDraftSettings(normalizeProjectSettings(targetProject.settings));
+    setAssetsCustomOrder(Boolean(targetProject.settings?.assets?.modelChain?.length));
     setChecklistDraft((targetProject.settings?.reviewChecklist || []).join('\n'));
     setStructuredChecks(parseChecksToStructured(targetProject.checks));
     setDraftDepartmentId(targetProject.departmentId || 'chung');
@@ -1086,6 +1099,7 @@ export const ProjectSettingsDrawer: React.FC<ProjectSettingsDrawerProps> = ({
     if (referencesChanged) count++;
     if (checklistChanged) count++;
     if (notificationsChanged) count++;
+    if (JSON.stringify(draftSettings.assets) !== JSON.stringify(origSettings.assets)) count++;
     if (checksChanged) count++;
     if (hooksChanged) count++;
     if (reviewChanged) count++;
@@ -1109,6 +1123,8 @@ export const ProjectSettingsDrawer: React.FC<ProjectSettingsDrawerProps> = ({
     referencesChanged,
     checklistChanged,
     notificationsChanged,
+    draftSettings.assets,
+    origSettings.assets,
     checksChanged,
     hooksChanged,
     reviewChanged,
@@ -1745,20 +1761,30 @@ export const ProjectSettingsDrawer: React.FC<ProjectSettingsDrawerProps> = ({
               <h3 className="text-sm font-bold text-[var(--t-text)]">{t('projects.assetsTitle')}</h3>
               <p className="text-xs text-[var(--t-text-3)]">{t('projects.assetsSubtitle')}</p>
             </div>
+            <div className="rounded-lg bg-[var(--t-surface-2)] p-3 text-xs">
+              <strong>{t('projects.assetsHowItWorks')}</strong>
+              <ol className="mt-1 list-decimal pl-5 space-y-0.5">
+                <li>{t('projects.assetsStep1')}</li><li>{t('projects.assetsStep2')}</li><li>{t('projects.assetsStep3')}</li><li>{t('projects.assetsStep4')}</li>
+              </ol>
+            </div>
             {sectionErrors.assets && <p role="alert" className="text-xs text-[var(--t-crit)]">{sectionErrors.assets}</p>}
             {(!modelOptions?.imageSupport?.available) && <p role="status" className="text-xs text-[var(--t-warn)]">{modelOptions?.imageSupport?.reason || t('projects.imageSupportMissing')}</p>}
             <fieldset disabled={!modelOptions?.imageSupport?.available} className="space-y-3 disabled:opacity-60">
               <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={draftSettings.assets?.enabled ?? false} onChange={(e) => setDraftSettings((s) => ({ ...s, assets: { ...s.assets, enabled: e.target.checked } }))} /> {t('projects.assetsEnabled')}</label>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <label className="text-xs">{t('projects.assetsOutputDir')}<input aria-label={t('projects.assetsOutputDir')} className="mt-1 w-full rounded border border-[var(--t-border)] bg-[var(--t-surface-2)] p-2" value={draftSettings.assets?.outputDir ?? ''} placeholder="assets/generated" onChange={(e) => setDraftSettings((s) => ({ ...s, assets: { ...s.assets, outputDir: e.target.value } }))} /></label>
-                <label className="text-xs">{t('projects.assetsSize')}<input aria-label={t('projects.assetsSize')} className="mt-1 w-full rounded border border-[var(--t-border)] bg-[var(--t-surface-2)] p-2" value={draftSettings.assets?.size ?? ''} placeholder="1024x1024" onChange={(e) => setDraftSettings((s) => ({ ...s, assets: { ...s.assets, size: e.target.value } }))} /></label>
-                <label className="text-xs">{t('projects.assetsFormat')}<select aria-label={t('projects.assetsFormat')} className="mt-1 w-full rounded border border-[var(--t-border)] bg-[var(--t-surface-2)] p-2" value={draftSettings.assets?.format ?? 'png'} onChange={(e) => setDraftSettings((s) => ({ ...s, assets: { ...s.assets, format: e.target.value as 'png' | 'jpg' | 'webp' } }))}><option value="png">PNG</option><option value="jpg">JPG</option><option value="webp">WebP</option></select></label>
+              <label className="block text-xs">{t('projects.assetsOutputDir')}<input aria-label={t('projects.assetsOutputDir')} className="mt-1 w-full rounded border border-[var(--t-border)] bg-[var(--t-surface-2)] p-2" value={draftSettings.assets?.outputDir ?? ''} placeholder="assets/generated" onChange={(e) => setDraftSettings((s) => ({ ...s, assets: { ...s.assets, outputDir: e.target.value } }))} /><span className="mt-1 block text-[var(--t-text-3)]">{t('projects.assetsOutputDirHelp')}</span></label>
+              <label className="block text-xs">{t('projects.assetsStyle')}<textarea aria-label={t('projects.assetsStyle')} placeholder={t('projects.assetsStylePlaceholder')} className="mt-1 w-full rounded border border-[var(--t-border)] bg-[var(--t-surface-2)] p-2" rows={3} value={draftSettings.assets?.stylePrompt ?? ''} onChange={(e) => setDraftSettings((s) => ({ ...s, assets: { ...s.assets, stylePrompt: e.target.value } }))} /><span className="mt-1 block text-[var(--t-text-3)]">{t('projects.assetsStyleHelp')}</span></label>
+              <div>
+                <div className="text-xs font-semibold mb-1">{t('projects.assetsModelChain')}</div>
+                <p className="mb-2 text-xs text-[var(--t-text-3)]">{t('projects.assetsOrderExplanation')}</p>
+                <div className="space-y-2 text-xs">
+                  <label className="flex items-center gap-2"><input type="radio" name="assets-model-order" checked={!assetsCustomOrder} onChange={() => { setAssetsCustomOrder(false); setDraftSettings((s) => ({ ...s, assets: { ...s.assets, modelChain: [] } })); }} />{t('projects.assetsUseSystemDefault')}</label>
+                  <label className="flex items-center gap-2"><input type="radio" name="assets-model-order" checked={assetsCustomOrder} onChange={() => { setAssetsCustomOrder(true); setDraftSettings((s) => ({ ...s, assets: { ...s.assets, modelChain: s.assets?.modelChain?.length ? s.assets.modelChain : defaultImageModelChain } })); }} />{t('projects.assetsCustomOrder')}</label>
+                  {!assetsCustomOrder ? <p className="text-[var(--t-text-3)]">{t('projects.assetsSystemDefaultValue')}: {defaultImageModelChain.map((id) => resolveImageSourceName(id, modelOptions?.imageModels)).join(' → ')}</p> : <ImageSourceOrderList sources={modelOptions?.imageModels || []} value={draftSettings.assets?.modelChain || defaultImageModelChain} onChange={(modelChain) => setDraftSettings((s) => ({ ...s, assets: { ...s.assets, modelChain } }))} emptyWarning={t('projects.assetsNoSourceEnabled')} moveUpLabel={t('projects.assetsMoveUp')} moveDownLabel={t('projects.assetsMoveDown')} toggleLabel={(name) => t('projects.assetsToggleSource', { name })} accountsLabel={(count) => t('projects.assetsUsableAccounts', { count })} />}
+                </div>
               </div>
-              <label className="block text-xs">{t('projects.assetsStyle')}<textarea aria-label={t('projects.assetsStyle')} className="mt-1 w-full rounded border border-[var(--t-border)] bg-[var(--t-surface-2)] p-2" rows={3} value={draftSettings.assets?.stylePrompt ?? ''} onChange={(e) => setDraftSettings((s) => ({ ...s, assets: { ...s.assets, stylePrompt: e.target.value } }))} /></label>
-              <div><div className="text-xs font-semibold mb-1">{t('projects.assetsModelChain')}</div>{(modelOptions?.imageModels || []).filter((m) => m.available).map((m) => <label key={m.id} className="mr-4 inline-flex items-center gap-1.5 text-xs"><input type="checkbox" checked={(draftSettings.assets?.modelChain || []).includes(m.id)} onChange={(e) => setDraftSettings((s) => { const chain = s.assets?.modelChain || []; return { ...s, assets: { ...s.assets, modelChain: e.target.checked ? [...chain, m.id] : chain.filter((id) => id !== m.id) } }; })} />{m.name}</label>)}</div>
-              <div><div className="text-xs font-semibold mb-1">{t('projects.assetsAllowedProfiles')}</div>{(modelOptions?.imageSupport?.profiles || []).map((name) => <label key={name} className="mr-4 inline-flex items-center gap-1.5 text-xs"><input type="checkbox" checked={(draftSettings.assets?.allowedProfiles || []).includes(name)} onChange={(e) => setDraftSettings((s) => { const allowed = s.assets?.allowedProfiles || []; return { ...s, assets: { ...s.assets, allowedProfiles: e.target.checked ? [...allowed, name] : allowed.filter((item) => item !== name) } }; })} />{name}</label>)}</div>
+              <div><div className="text-xs font-semibold mb-1">{t('projects.assetsAllowedProfiles')}</div><p className="mb-1 text-xs text-[var(--t-text-3)]">{t('projects.assetsAllowedProfilesHelp')}</p>{(modelOptions?.imageSupport?.profiles || []).map((name) => <label key={name} className="mr-4 inline-flex items-center gap-1.5 text-xs"><input type="checkbox" checked={(draftSettings.assets?.allowedProfiles || []).includes(name)} onChange={(e) => setDraftSettings((s) => { const allowed = s.assets?.allowedProfiles || []; return { ...s, assets: { ...s.assets, allowedProfiles: e.target.checked ? [...allowed, name] : allowed.filter((item) => item !== name) } }; })} />{name}</label>)}</div>
             </fieldset>
-            {effectiveConfig?.assets && <div className="border-t border-[var(--t-border)] pt-3 text-xs space-y-1" data-testid="effective-assets"><strong>{t('projects.effectiveAssets')}</strong>{(['enabled', 'outputDir', 'size', 'format', 'stylePrompt', 'modelChain', 'allowedProfiles', 'quotaResetSeconds'] as const).map((key) => { const item = effectiveConfig.assets?.[key]; return item ? <div key={key} className="flex justify-between gap-2"><span>{key}: {Array.isArray(item.value) ? item.value.join(', ') || '—' : String(item.value)}</span><span className="text-[var(--t-text-3)]">{item.source}</span></div> : null; })}</div>}
+            {effectiveConfig?.assets && <div className="border-t border-[var(--t-border)] pt-3 text-xs space-y-1" data-testid="effective-assets"><strong>{t('projects.effectiveAssets')}</strong>{(['enabled', 'outputDir', 'stylePrompt', 'modelChain', 'allowedProfiles', 'quotaResetSeconds'] as const).map((key) => { const item = effectiveConfig.assets?.[key]; if (!item) return null; const labels = { enabled: t('projects.assetsEnabled'), outputDir: t('projects.assetsOutputDir'), stylePrompt: t('projects.assetsSharedStyle'), modelChain: t('projects.assetsModelChain'), allowedProfiles: t('projects.assetsAllowedProfiles'), quotaResetSeconds: t('projects.assetsQuotaReset') }; const value = key === 'enabled' ? (item.value ? t('common.yes') : t('common.no')) : key === 'modelChain' ? ((item.value as string[]).map((id) => resolveImageSourceName(id, modelOptions?.imageModels)).join(' → ') || '—') : key === 'allowedProfiles' ? ((item.value as string[]).join(', ') || t('projects.assetsAllProfiles')) : Array.isArray(item.value) ? item.value.join(', ') || '—' : String(item.value); return <div key={key} className="flex justify-between gap-2"><span>{labels[key]}: {value}</span><span className="text-[var(--t-text-3)]">{item.source === 'global' ? t('projects.assetsSourceGlobal') : t('projects.assetsSourceProject')}</span></div>; })}</div>}
           </Card>
 
           {/* Section 2: Cấu hình hiệu lực */}

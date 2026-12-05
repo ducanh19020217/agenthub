@@ -357,22 +357,78 @@ describe('CreateTaskPage', () => {
     expect(await screen.findByTestId('model-unavailable-warning')).toBeInTheDocument();
   });
 
-  it('creates an asset task with only the selected image model', async () => {
+  it('creates an asset task with optional image details and ordered source override', async () => {
     const createSpy = vi.spyOn(client, 'createTask').mockResolvedValue({ id: 'proj-1/art', projectId: 'proj-1', slug: 'art', title: 'Art', kind: 'asset', level: 'easy', status: 'draft', dependsOn: '[]', attempt: 0, resume: 0 } as Task);
     vi.spyOn(client, 'getModelOptions').mockResolvedValue({ suggestions: [], configured: [], imageSupport: { available: true, reason: null, profiles: ['p1'] }, imageModels: [
-      { id: 'image:agy:nano', name: 'Nano', engine: 'agy', capability: 'image', profiles: ['p1'], available: true },
-      { id: 'image:codex:gpt-image', name: 'Codex Image', engine: 'codex', capability: 'image', profiles: ['p1'], available: true },
-    ], models: [{ id: 'text-model', engine: 'agy', profiles: [], verified: true, available: true }] } as any);
+      { id: 'image:agy:gemini-nano-banana-2.1', name: 'Antigravity (Gemini)', displayName: 'Antigravity (Gemini)', engine: 'agy', capability: 'image', profiles: ['p1'], available: true },
+      { id: 'image:codex:gpt-image', name: 'Codex (GPT Image)', displayName: 'Codex (GPT Image)', engine: 'codex', capability: 'image', profiles: ['p1'], available: true },
+    ], defaultImageModelChain: ['image:agy:gemini-nano-banana-2.1', 'image:codex:gpt-image'], models: [{ id: 'text-model', engine: 'agy', profiles: [], verified: true, available: true }] } as any);
     vi.spyOn(client, 'getEffectiveConfig').mockResolvedValue({ assets: { enabled: { value: true, source: 'project' } } } as any);
     renderPage();
     fireEvent.click(await screen.findByRole('radio', { name: 'Asset' }));
-    expect(await screen.findByLabelText('Nano')).toBeInTheDocument();
+    expect(screen.getByText('Mô tả ảnh cần vẽ: nội dung, số lượng, tên file mong muốn…')).toBeInTheDocument();
     expect(screen.queryByLabelText('text-model')).not.toBeInTheDocument();
-    fireEvent.click(screen.getByLabelText('Nano'));
+    expect(screen.getByRole('radio', { name: 'Dùng cài đặt của dự án' })).toBeChecked();
+    expect(screen.getAllByText(/Thứ tự thử khi tạo ảnh:/)).toHaveLength(1);
+    expect(screen.getByLabelText('Kích thước')).toBeInTheDocument();
+    expect(screen.getByLabelText('Định dạng')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('radio', { name: 'Đổi thứ tự cho task này' }));
+    expect(screen.getAllByText(/Thứ tự thử khi tạo ảnh:/)).toHaveLength(1);
+    fireEvent.click(screen.getByRole('button', { name: 'Chuyển xuống Antigravity (Gemini)' }));
+    fireEvent.change(screen.getByLabelText('Kích thước'), { target: { value: '512x512' } });
+    fireEvent.change(screen.getByLabelText('Định dạng'), { target: { value: 'webp' } });
     fireEvent.change(screen.getByPlaceholderText('vd: user-auth, bugfix-login'), { target: { value: 'art' } });
     fireEvent.change(screen.getByPlaceholderText(/Mô tả tóm tắt mục tiêu/i), { target: { value: 'Art' } });
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: /Tạo Task/i })); await Promise.resolve(); });
-    expect(createSpy.mock.calls[0]?.[0]).toEqual(expect.objectContaining({ kind: 'asset', modelChain: ['image:agy:nano'] }));
+    expect(createSpy.mock.calls[0]?.[0]).toEqual(expect.objectContaining({ kind: 'asset', modelChain: ['image:codex:gpt-image', 'image:agy:gemini-nano-banana-2.1'], assetSize: '512x512', assetFormat: 'webp' }));
+  });
+
+  it('uses project image settings by default and omits empty size and format', async () => {
+    const createSpy = vi.spyOn(client, 'createTask').mockResolvedValue({ id: 'proj-1/art', projectId: 'proj-1', slug: 'art', title: 'Art', kind: 'asset', level: 'easy', status: 'draft', dependsOn: '[]', attempt: 0, resume: 0 } as Task);
+    vi.spyOn(client, 'getModelOptions').mockResolvedValue({ suggestions: [], configured: [], imageSupport: { available: true, reason: null, profiles: ['p1'] }, imageModels: [], defaultImageModelChain: ['image:agy:gemini-nano-banana-2.1', 'image:codex:gpt-image'] } as any);
+    vi.spyOn(client, 'getEffectiveConfig').mockResolvedValue({ assets: { enabled: { value: true, source: 'project' } } } as any);
+    renderPage();
+    fireEvent.click(await screen.findByRole('radio', { name: 'Asset' }));
+    fireEvent.change(screen.getByPlaceholderText('vd: user-auth, bugfix-login'), { target: { value: 'art' } });
+    fireEvent.change(screen.getByPlaceholderText(/Mô tả tóm tắt mục tiêu/i), { target: { value: 'Art' } });
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: /Tạo Task/i })); await Promise.resolve(); });
+    expect(createSpy.mock.calls[0]?.[0]).toEqual(expect.objectContaining({ kind: 'asset' }));
+    expect(createSpy.mock.calls[0]?.[0]).not.toHaveProperty('modelChain');
+    expect(createSpy.mock.calls[0]?.[0]).not.toHaveProperty('assetSize');
+    expect(createSpy.mock.calls[0]?.[0]).not.toHaveProperty('assetFormat');
+  });
+
+  it('blocks an asset task with an invalid image size', async () => {
+    const createSpy = vi.spyOn(client, 'createTask');
+    vi.spyOn(client, 'getModelOptions').mockResolvedValue({ suggestions: [], configured: [], imageSupport: { available: true, reason: null, profiles: ['p1'] }, imageModels: [] } as any);
+    vi.spyOn(client, 'getEffectiveConfig').mockResolvedValue({ assets: { enabled: { value: true, source: 'project' } } } as any);
+    renderPage();
+    fireEvent.click(await screen.findByRole('radio', { name: 'Asset' }));
+    fireEvent.change(screen.getByPlaceholderText('vd: user-auth, bugfix-login'), { target: { value: 'art' } });
+    fireEvent.change(screen.getByPlaceholderText(/Mô tả tóm tắt mục tiêu/i), { target: { value: 'Art' } });
+    fireEvent.change(screen.getByLabelText('Kích thước'), { target: { value: '500000x512' } });
+    expect(screen.getByRole('alert')).toHaveTextContent('Kích thước phải có dạng 512x512');
+    fireEvent.click(screen.getByRole('button', { name: /Tạo Task/i }));
+    expect(createSpy).not.toHaveBeenCalled();
+  });
+
+  it('warns when every task override source is off and omits its empty model chain', async () => {
+    const createSpy = vi.spyOn(client, 'createTask').mockResolvedValue({ id: 'proj-1/art', projectId: 'proj-1', slug: 'art', title: 'Art', kind: 'asset', level: 'easy', status: 'draft', dependsOn: '[]', attempt: 0, resume: 0 } as Task);
+    vi.spyOn(client, 'getModelOptions').mockResolvedValue({ suggestions: [], configured: [], imageSupport: { available: true, reason: null, profiles: ['agy-1', 'codex-1'] }, imageModels: [
+      { id: 'image:agy:gemini-nano-banana-2.1', name: 'Antigravity (Gemini)', displayName: 'Antigravity (Gemini)', engine: 'agy', capability: 'image', profiles: ['agy-1'], available: true },
+      { id: 'image:codex:gpt-image', name: 'Codex (GPT Image)', displayName: 'Codex (GPT Image)', engine: 'codex', capability: 'image', profiles: ['codex-1'], available: true },
+    ], defaultImageModelChain: ['image:agy:gemini-nano-banana-2.1', 'image:codex:gpt-image'] } as any);
+    vi.spyOn(client, 'getEffectiveConfig').mockResolvedValue({ assets: { enabled: { value: true, source: 'project' } } } as any);
+    renderPage();
+    fireEvent.click(await screen.findByRole('radio', { name: 'Asset' }));
+    fireEvent.click(screen.getByRole('radio', { name: 'Đổi thứ tự cho task này' }));
+    fireEvent.click(screen.getByLabelText('Bật/tắt Antigravity (Gemini)'));
+    fireEvent.click(screen.getByLabelText('Bật/tắt Codex (GPT Image)'));
+    expect(screen.getByText('Chưa bật nguồn nào: sẽ dùng mặc định hệ thống')).toBeInTheDocument();
+    fireEvent.change(screen.getByPlaceholderText('vd: user-auth, bugfix-login'), { target: { value: 'art' } });
+    fireEvent.change(screen.getByPlaceholderText(/Mô tả tóm tắt mục tiêu/i), { target: { value: 'Art' } });
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: /Tạo Task/i })); await Promise.resolve(); });
+    expect(createSpy.mock.calls[0]?.[0]).not.toHaveProperty('modelChain');
   });
 
   describe('model bị tài khoản từ chối (unavailable)', () => {

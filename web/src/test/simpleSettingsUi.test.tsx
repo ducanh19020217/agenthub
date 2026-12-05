@@ -266,6 +266,57 @@ describe('Simple Settings UI (f-simple-settings-ui)', () => {
   });
 
   describe('2. ProjectSettingsDrawer Effective Config & AutoMerge Checklist', () => {
+    it('shows image guidance, lets the user customize the ordered chain, and renders translated effective assets', async () => {
+      vi.spyOn(client, 'getModelOptions').mockResolvedValue({
+        suggestions: [], configured: [],
+        imageSupport: { available: true, reason: null, profiles: ['agy-1', 'codex-1'] },
+        imageModels: [
+          { id: 'image:agy:gemini-nano-banana-2.1', name: 'Antigravity (Gemini)', displayName: 'Antigravity (Gemini)', engine: 'agy', capability: 'image', profiles: ['agy-1'], available: true },
+          { id: 'image:codex:gpt-image', name: 'Codex (GPT Image)', displayName: 'Codex (GPT Image)', engine: 'codex', capability: 'image', profiles: ['codex-1'], available: true },
+        ],
+        defaultImageModelChain: ['image:agy:gemini-nano-banana-2.1', 'image:codex:gpt-image'],
+      } as any);
+      vi.spyOn(client, 'getEffectiveConfig').mockResolvedValue({
+        ...mockEffectiveConfig,
+        assets: {
+          enabled: { value: true, source: 'global' },
+          outputDir: { value: 'assets/generated', source: 'project' },
+          stylePrompt: { value: 'pixel art', source: 'project' },
+          modelChain: { value: ['image:agy:gemini-nano-banana-2.1', 'image:codex:gpt-image'], source: 'global' },
+          allowedProfiles: { value: [], source: 'project' },
+          quotaResetSeconds: { value: 60, source: 'global' },
+        },
+      } as any);
+      const saveSpy = vi.spyOn(client, 'updateProject').mockResolvedValue(mockProject);
+      renderWithProviders(<ProjectSettingsDrawer project={mockProject} isOpen={true} onClose={vi.fn()} />);
+
+      expect(await screen.findByText('Cách hoạt động')).toBeInTheDocument();
+      expect(screen.getByText('Phong cách chung của game (tuỳ chọn)')).toBeInTheDocument();
+      expect(screen.getByText('Áp dụng cho mọi task tạo ảnh trong dự án này để các ảnh đồng bộ phong cách. Chi tiết của từng ảnh ghi trong mô tả task.')).toBeInTheDocument();
+      expect(screen.getAllByText(/Thứ tự thử khi tạo ảnh:/)).toHaveLength(1);
+      const effective = await screen.findByTestId('effective-assets');
+      expect(effective).toHaveTextContent('Bật tạo ảnh: Có');
+      expect(effective).toHaveTextContent(/Nguồn tạo ảnh \(theo thứ tự\): Antigravity \(Gemini\) → Codex \(GPT Image\)/);
+      expect(effective).toHaveTextContent('Mặc định hệ thống');
+      expect(effective).not.toHaveTextContent('Kích thước ảnh');
+      expect(effective).not.toHaveTextContent('Định dạng ảnh');
+
+      fireEvent.click(screen.getByRole('radio', { name: 'Tự chọn thứ tự' }));
+      expect(screen.getAllByText(/Thứ tự thử khi tạo ảnh:/)).toHaveLength(1);
+      fireEvent.click(screen.getByRole('button', { name: 'Chuyển lên Codex (GPT Image)' }));
+      fireEvent.click(screen.getByLabelText('Bật/tắt Antigravity (Gemini)'));
+      fireEvent.change(screen.getByLabelText('Thư mục đầu ra'), { target: { value: 'assets/new' } });
+      fireEvent.click(screen.getByTestId('save-changes-button'));
+      await waitFor(() => expect(saveSpy).toHaveBeenCalled());
+      const payload = saveSpy.mock.calls[0]?.[1] as any;
+      expect(payload.settings.assets.modelChain).toEqual(['image:codex:gpt-image']);
+      expect(payload.settings.assets).not.toHaveProperty('size');
+      expect(payload.settings.assets).not.toHaveProperty('format');
+      fireEvent.click(screen.getByLabelText('Bật/tắt Codex (GPT Image)'));
+      expect(screen.getByText('Chưa bật nguồn nào: sẽ dùng mặc định hệ thống')).toBeInTheDocument();
+      expect(screen.getByRole('radio', { name: 'Tự chọn thứ tự' })).toBeChecked();
+    });
+
     it('disables Assets controls and explains missing image support', async () => {
       vi.spyOn(client, 'getModelOptions').mockResolvedValue({ suggestions: [], configured: [], imageSupport: { available: false, reason: 'Chưa có tài khoản hỗ trợ ảnh', profiles: [] } } as any);
       renderWithProviders(<ProjectSettingsDrawer project={mockProject} isOpen={true} onClose={vi.fn()} />);

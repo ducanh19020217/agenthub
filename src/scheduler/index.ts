@@ -27,7 +27,7 @@ import { projectSettings } from '../projects/settings.js';
 import { isTriageTaskSlug, parseTriageAnalysis } from '../integrations/openproject/triage.js';
 import { renderCommitTemplate, renderTaskBranch, taskCommitRef } from '../commit-convention.js';
 import { isProjectWorktreeRootAccessible, projectWorktreeRoot, projectWorktreeRoots } from '../projects/paths.js';
-import { Engine, AgyEngine, CodexEngine, ASSET_AGY_WORKER_MODEL, ASSET_CODEX_WORKER_MODEL } from '../engines/index.js';
+import { Engine, AgyEngine, CodexEngine, ASSET_AGY_WORKER_FAMILY, ASSET_CODEX_WORKER_FAMILY } from '../engines/index.js';
 import { findAgyBin } from '../agy.js';
 import { getModelFamily, getModelEngine, isKnownModel, isImageModel, parseImageModel, QuotaService, KNOWN_AGY_MODELS, KNOWN_CODEX_MODELS, KNOWN_IMAGE_MODELS } from '../quota/index.js';
 import { DEFAULT_CODEX_DISCOVERED_MODELS, DEFAULT_CLAUDE_DISCOVERED_MODELS } from '../models/index.js';
@@ -4882,7 +4882,7 @@ export class Scheduler {
       const assets = projectSettings(project).assets;
       const outputDir = path.join(worktreePath, assets.outputDir);
       fs.mkdirSync(outputDir, { recursive: true });
-      workerTaskBody += `\n\n## Image asset generation\nUse the engine's image generation tool to create the requested image asset(s). Prefer image model \`${model}\`. Requested size: ${assets.size}; format: ${assets.format}. Style prompt: ${assets.stylePrompt || '(none supplied)'}. Save all generated files under \`${assets.outputDir}\` in this worktree, creating subdirectories if needed. Use descriptive kebab-case filenames. Do not modify code or other files. Then commit the image files using the repository's normal commit protocol.`;
+      workerTaskBody += `\n\n## Image asset generation\nUse the engine's image generation tool to create the requested image asset(s). Requested size: ${assets.size}; format: ${assets.format}. Style prompt: ${assets.stylePrompt || '(none supplied)'}. Save all generated files under \`${assets.outputDir}\` in this worktree, creating subdirectories if needed. Use descriptive kebab-case filenames. Do not modify code or other files. Then commit the image files using the repository's normal commit protocol.`;
     }
     if (task.resume) {
       prompt += '\n\nTask đã làm dở – kiểm tra git log/status rồi làm tiếp, không làm lại.';
@@ -5952,7 +5952,7 @@ export class Scheduler {
 export function assetWorkerTextFamily(model: string): string | null {
   const image = parseImageModel(model);
   if (!image) return null;
-  return getModelFamily(image.engine === 'agy' ? ASSET_AGY_WORKER_MODEL : `codex:${ASSET_CODEX_WORKER_MODEL}`);
+  return image.engine === 'agy' ? ASSET_AGY_WORKER_FAMILY : ASSET_CODEX_WORKER_FAMILY;
 }
 
 /**

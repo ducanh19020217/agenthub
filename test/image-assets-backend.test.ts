@@ -5,7 +5,7 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { loadConfig } from '../src/config.js';
 import { openDatabase, EventRepo, ProfileModelRepo, ProfileRepo, ProjectRepo, QuotaMarkRepo, RunRepo, TaskRepo } from '../src/db/index.js';
-import { AgyEngine, CodexEngine, ASSET_AGY_WORKER_MODEL, ASSET_CODEX_WORKER_MODEL } from '../src/engines/index.js';
+import { AgyEngine, CodexEngine } from '../src/engines/index.js';
 import { QuotaService, getModelFamily } from '../src/quota/index.js';
 import { AppService } from '../src/services/index.js';
 import { computeEffectiveConfig } from '../src/effective-config.js';
@@ -51,6 +51,8 @@ describe('image model options and quota families', () => {
     profileRepo.upsert({ name: 'claude-in', engine: 'claude', kind: 'isolated', home: claudeHome, enabled: 1 });
     profileRepo.upsert({ name: 'agy-out', engine: 'agy', kind: 'keyring', email: 'logged-out@example.com', enabled: 1, authState: 'not_logged_in' });
     profileRepo.upsert({ name: 'agy-disabled', engine: 'agy', kind: 'keyring', email: 'disabled@example.com', enabled: 0 });
+    // Credentials on disk but the hub reports it logged out: not usable for image runs.
+    profileRepo.upsert({ name: 'codex-stale', engine: 'codex', kind: 'isolated', home: codexHome, email: null, enabled: 1, authState: 'not_logged_in' });
     const config = loadConfig(dir);
     const result = AppService.prototype.getModelOptions.call({ profileRepo, profileModelRepo, projectRepo, config } as never);
     expect(result.imageSupport).toEqual({ available: true, reason: null, profiles: ['agy-in', 'codex-in'] });
@@ -61,6 +63,7 @@ describe('image model options and quota families', () => {
     expect(result.imageSupport.profiles).not.toContain('claude-in');
     expect(result.imageSupport.profiles).not.toContain('agy-out');
     expect(result.imageSupport.profiles).not.toContain('agy-disabled');
+    expect(result.imageSupport.profiles).not.toContain('codex-stale');
   });
 
   it('returns the localized unavailable reason when no eligible image profile exists', () => {
@@ -211,28 +214,35 @@ describe('image quota detection and mocked engine invocation', () => {
     expect(parseResetTimeOrNull('try again in 2h 3m')).toBe(7440);
   });
 
-  it('passes worker text models, never the image label, to mocked CLI --model args', async () => {
+  it('passes no text model for image runs (the account default is used) and never leaks the image label', async () => {
     const dir = tempDir('agenthub-image-cli-');
     const mockCli = path.join(dir, 'mock-cli.mjs');
     fs.writeFileSync(mockCli, '#!/usr/bin/env node\nconsole.log(JSON.stringify(process.argv.slice(2)));\n');
     fs.chmodSync(mockCli, 0o755);
     const profile = { name: 'mock', engine: 'agy', kind: 'keyring', home: null, email: null, enabled: 1 } as never;
-    for (const [engine, model, expected] of [
-      [new AgyEngine(mockCli), 'image:agy:gemini-nano-banana-2.1', ASSET_AGY_WORKER_MODEL],
-      [new CodexEngine(mockCli), 'image:codex:gpt-image', ASSET_CODEX_WORKER_MODEL],
-    ] as const) {
-      const logPath = path.join(dir, `${expected}.log`);
+    const run = async (engine: AgyEngine | CodexEngine, model: string, name: string) => {
+      const logPath = path.join(dir, `${name}.log`);
       const child = engine.spawn({ profile, model, cwd: dir, prompt: 'generate', logPath });
       await new Promise<void>((resolve, reject) => {
         child.once('error', reject);
         child.once('exit', (code) => code === 0 ? resolve() : reject(new Error(`mock CLI exited ${code}`)));
       });
-      const argsLine = fs.readFileSync(logPath, 'utf8').trim().split(/\r?\n/).at(-1)!;
-      const args = JSON.parse(argsLine) as string[];
-      const modelFlag = args.includes('--model') ? '--model' : '-m';
-      expect(args[args.indexOf(modelFlag) + 1]).toBe(expected);
-      expect(args).not.toContain(model);
+      return JSON.parse(fs.readFileSync(logPath, 'utf8').trim().split(/\r?\n/).at(-1)!) as string[];
+    };
+    for (const [engine, model] of [
+      [new AgyEngine(mockCli), 'image:agy:gemini-nano-banana-2.1'],
+      [new CodexEngine(mockCli), 'image:codex:gpt-image'],
+    ] as const) {
+      const args = await run(engine, model, model.replace(/:/g, '_'));
+      expect(args).not.toContain('--model');
+      expect(args).not.toContain('-m');
+      expect(args.some((arg) => arg.includes('image:'))).toBe(false);
     }
+    // Text runs still pass their model.
+    const agyText = await run(new AgyEngine(mockCli), 'gemini-4-hydrogen-high', 'agy-text');
+    expect(agyText[agyText.indexOf('--model') + 1]).toBe('gemini-4-hydrogen-high');
+    const codexText = await run(new CodexEngine(mockCli), 'codex:gpt-6', 'codex-text');
+    expect(codexText[codexText.indexOf('-m') + 1]).toBe('gpt-6');
   });
 });
 

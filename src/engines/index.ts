@@ -37,10 +37,14 @@ export interface QuotaDetection {
   resetSeconds?: number;
 }
 
-/** Text model used by agy while the requested image model is selected in the prompt. */
-export const ASSET_AGY_WORKER_MODEL = 'gemini-3.8-flash-high';
-/** Codex worker model for normal `codex exec`; `image:codex:*` is a tool request label. */
-export const ASSET_CODEX_WORKER_MODEL = 'gpt-5.6-luna';
+/**
+ * Image runs pass no text model: each CLI then uses the account's own default,
+ * which is always one the account can run (hardcoded ids went stale and broke
+ * every asset run). The `image:*` id selects only the engine and quota family.
+ * These are the text quota families that default worker model counts against.
+ */
+export const ASSET_AGY_WORKER_FAMILY = 'gemini';
+export const ASSET_CODEX_WORKER_FAMILY = 'codex';
 
 export interface AuthDetection {
   expired: boolean;
@@ -172,8 +176,7 @@ export class AgyEngine implements Engine {
     const args = [
       '-p',
       prompt,
-      '--model',
-      opts.model.startsWith('image:agy:') ? ASSET_AGY_WORKER_MODEL : opts.model,
+      ...(opts.model.startsWith('image:') ? [] : ['--model', opts.model]),
       '--dangerously-skip-permissions',
       '--print-timeout',
       '0',
@@ -498,7 +501,7 @@ export class CodexEngine implements Engine {
     }
 
     // Extract model name: "codex:gpt-5.6-luna" → "gpt-5.6-luna"
-    let model = opts.model.startsWith('image:codex:') ? ASSET_CODEX_WORKER_MODEL : opts.model;
+    let model = opts.model;
     if (model.startsWith('codex:')) {
       model = model.substring(6);
     }
@@ -507,8 +510,7 @@ export class CodexEngine implements Engine {
       'exec',
       ...(opts.streamOutput ? ['--json'] : []),
       '--skip-git-repo-check',
-      '-m',
-      model,
+      ...(model.startsWith('image:') ? [] : ['-m', model]),
       '-c',
       `model_reasoning_effort=${opts.effort || 'medium'}`,
       '-C',

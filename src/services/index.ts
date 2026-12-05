@@ -7635,7 +7635,8 @@ export class AppService {
 
     const suggestions = [...new Set(allModels.filter((m) => m.available).map((m) => m.id))];
     const imageProfiles = enabledProfiles.filter((profile) =>
-      (profile.engine === 'agy' || profile.engine === 'codex') && isProfileLoggedIn(profile),
+      (profile.engine === 'agy' || profile.engine === 'codex') && isProfileLoggedIn(profile)
+      && (!profile.authState || profile.authState === 'ok'),
     );
     const imageSupport = { available: imageProfiles.length > 0, reason: imageProfiles.length ? null : 'Chưa có tài khoản agy/codex đã đăng nhập hỗ trợ tạo ảnh', profiles: imageProfiles.map((p) => p.name) };
     const imageModels = [...KNOWN_IMAGE_MODELS].map((id) => {

@@ -16,7 +16,7 @@ export interface WakeupConfig {
   times: string[];
   /** Tên hồ sơ cần đánh thức; rỗng = mọi hồ sơ agy/codex/claude đang bật. */
   profiles: string[];
-  /** Model agy cho từng họ quota (Gemini và Claude/GPT tính quota riêng). */
+  /** Model agy dùng để đánh thức quota Gemini. */
   agyModels: string[];
 }
 
@@ -24,7 +24,7 @@ export const DEFAULT_WAKEUP_CONFIG: WakeupConfig = {
   enabled: false,
   times: ['06:00'],
   profiles: [],
-  agyModels: ['gemini-3.8-flash-low', 'claude-sonnet-4-6'],
+  agyModels: ['gemini-4-hydrogen-low'],
 };
 
 export const WAKEUP_PROMPT = 'Reply with the single word OK.';

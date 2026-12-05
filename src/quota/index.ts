@@ -160,10 +160,10 @@ export class QuotaService {
 
 /**
  * Get model family from a model string.
- * "claude-opus-4-6-thinking" → "claude"
- * "gemini-3.8-flash-high" → "gemini"
+ * "claude-opus-anything" → "claude"
+ * "gemini-4-hydrogen-high" → "gemini"
  * "codex:gpt-5.6-luna" → "codex"
- * "gpt-oss-120b-medium" → "gpt"
+ * "gpt-any-model" → "gpt"
  */
 export function getModelFamily(model: string): string {
   const image = parseImageModel(model);
@@ -199,12 +199,10 @@ export function parseImageModel(id: string): { engine: 'agy' | 'codex'; model: s
 export function getModelCapability(id: string): 'text' | 'image' { return isImageModel(id) ? 'image' : 'text'; }
 
 export const KNOWN_AGY_MODELS = new Set([
-  'gemini-3.8-flash-high',
-  'gemini-3.8-flash-medium',
-  'gemini-3.8-flash-low',
-  'claude-sonnet-4-6',
-  'claude-opus-4-6-thinking',
-  'gpt-oss-120b-medium',
+  'gemini-4-hydrogen-high',
+  'gemini-4-hydrogen-xhigh',
+  'gemini-4-hydrogen-medium',
+  'gemini-4-hydrogen-low',
 ]);
 
 export const KNOWN_CODEX_MODELS = new Set([

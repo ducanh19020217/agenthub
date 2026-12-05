@@ -574,9 +574,9 @@ type ReviewerConfigPatch = Partial<Omit<AgentHubConfig['reviewer'], 'fallback' |
   arbiter?: Partial<ReviewerArbiter>;
 };
 
-const DEFAULT_MODEL_CHAINS = {
-  hard: ['codex:gpt-5.6-luna', 'gemini-3.8-flash-high'],
-  easy: ['gemini-3.8-flash-medium', 'codex:gpt-5.6-luna'],
+export const DEFAULT_MODEL_CHAINS = {
+  hard: ['codex:gpt-5.6-luna', 'gemini-4-hydrogen-high'],
+  easy: ['gemini-4-hydrogen-medium', 'codex:gpt-5.6-luna'],
 };
 export const DEFAULT_IMAGE_MODEL_CHAIN = ['image:agy:gemini-nano-banana-2.1', 'image:agy:gemini-2.5-flash-image', 'image:codex:gpt-image'];
 

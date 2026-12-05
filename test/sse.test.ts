@@ -157,7 +157,7 @@ describe('AgentHub SSE /api/events', () => {
       id: 'r1',
       taskId: 'p/t',
       engine: 'agy',
-      model: 'gemini-3.8-flash-high',
+      model: 'gemini-4-hydrogen-high',
       profileName: 'p1',
       logPath,
     });
@@ -169,7 +169,7 @@ describe('AgentHub SSE /api/events', () => {
       pid: 9999,
       pidStart: null,
       profileName: 'p1',
-      model: 'gemini-3.8-flash-high',
+      model: 'gemini-4-hydrogen-high',
       engine: fakeEngine,
       startTime: Date.now(),
       timeoutMs: 10000,

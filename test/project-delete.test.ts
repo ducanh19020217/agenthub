@@ -104,10 +104,10 @@ describe('project archive and purge', () => {
     ctx.taskRepo.insert({ id: 'purge-me/dirty', projectId: 'purge-me', slug: 'dirty', title: 'Dirty', status: 'done', worktreePath: dirtyWorktree });
     ctx.taskRepo.insert({ id: 'other/task', projectId: 'other', slug: 'task', title: 'Other', status: 'done' });
     ctx.db.prepare('INSERT INTO task_deps (taskId, dependsOnId) VALUES (?, ?), (?, ?)').run('purge-me/clean', 'other/task', 'other/task', 'purge-me/dirty');
-    ctx.db.prepare("INSERT INTO runs (id, taskId, engine, model, profileName, outcome) VALUES ('run-purge', 'purge-me/clean', 'agy', 'gemini-3.8-flash-low', 'p', 'done')").run();
+    ctx.db.prepare("INSERT INTO runs (id, taskId, engine, model, profileName, outcome) VALUES ('run-purge', 'purge-me/clean', 'agy', 'gemini-4-hydrogen-low', 'p', 'done')").run();
     ctx.db.prepare("INSERT INTO reviews (id, taskId, verdict, feedback) VALUES ('review-purge', 'purge-me/clean', 'approved', 'ok')").run();
     ctx.db.prepare("INSERT INTO check_results (taskId, runId, name, ok, durationMs, outputTail) VALUES ('purge-me/clean', 'run-purge', 'lint', 1, 1, '')").run();
-    ctx.db.prepare("INSERT INTO run_metrics (runId, taskId, engine, model, profileName) VALUES ('run-purge', 'purge-me/clean', 'agy', 'gemini-3.8-flash-low', 'p')").run();
+    ctx.db.prepare("INSERT INTO run_metrics (runId, taskId, engine, model, profileName) VALUES ('run-purge', 'purge-me/clean', 'agy', 'gemini-4-hydrogen-low', 'p')").run();
     ctx.db.prepare("INSERT INTO claude_task_usage (taskId, sessionId, turnId, effectiveTokens) VALUES ('purge-me/clean', 's', 't', 1)").run();
     ctx.db.prepare("INSERT INTO task_notes (projectId, taskId, kind, content) VALUES ('purge-me', 'purge-me/clean', 'note', 'note')").run();
     ctx.db.prepare("INSERT INTO knowledge_entries (projectId, taskId, content) VALUES ('purge-me', 'purge-me/clean', 'knowledge')").run();

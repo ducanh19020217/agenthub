@@ -42,7 +42,7 @@ describe('asset task create API', () => {
     const headers = { host: `127.0.0.1:${config.port}`, authorization: `Bearer ${token}` };
     const create = (payload: Record<string, unknown>) => server!.inject({ method: 'POST', url: '/api/tasks', headers, payload: { slug: 'asset', title: 'Asset', ...payload } });
 
-    expect((await create({ project: 'enabled-project', kind: 'asset', modelChain: ['gemini-3.8-flash-high'] })).statusCode).toBe(400);
+    expect((await create({ project: 'enabled-project', kind: 'asset', modelChain: ['gemini-4-hydrogen-high'] })).statusCode).toBe(400);
     expect((await create({ project: 'enabled-project', kind: 'code', modelChain: ['image:agy:gemini-nano-banana-2.1'] })).statusCode).toBe(400);
     expect((await create({ project: 'disabled-project', kind: 'asset' })).statusCode).toBe(400);
 

@@ -99,7 +99,7 @@ describe('GET /api/status enrichment', () => {
       pid: 1234,
       pidStart: 1234,
       profileName: 'chinh',
-      model: 'gemini-3.8-flash-high',
+      model: 'gemini-4-hydrogen-high',
       engine: fakeEngine,
       startTime: Date.now() - 5000,
       timeoutMs: 3600000,
@@ -168,8 +168,8 @@ describe('GET /api/status enrichment', () => {
         'task-q được đưa vào hàng đợi (thử lại do hết quota)',
       );
       expect(
-        formatEventSummary('task.running', { model: 'claude-sonnet-4-6', profile: 'chinh' }, 'task-r'),
-      ).toBe('task-r đang chạy (claude-sonnet-4-6@chinh)');
+        formatEventSummary('task.running', { model: 'gemini-4-hydrogen-medium', profile: 'chinh' }, 'task-r'),
+      ).toBe('task-r đang chạy (gemini-4-hydrogen-medium@chinh)');
     });
   });
 

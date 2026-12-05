@@ -231,8 +231,8 @@ describe('AgentHub HTTP API Endpoints', () => {
     });
     expect(getRes.statusCode).toBe(200);
     const initialConfig = JSON.parse(getRes.body);
-    expect(initialConfig.modelChainHard).toEqual(['codex:gpt-5.6-luna', 'gemini-3.8-flash-high']);
-    expect(initialConfig.modelChainEasy).toEqual(['gemini-3.8-flash-medium', 'codex:gpt-5.6-luna']);
+    expect(initialConfig.modelChainHard).toEqual(['codex:gpt-5.6-luna', 'gemini-4-hydrogen-high']);
+    expect(initialConfig.modelChainEasy).toEqual(['gemini-4-hydrogen-medium', 'codex:gpt-5.6-luna']);
     expect(initialConfig.slotsPerCodexProfile).toBe(2);
     expect(initialConfig.watchdog).toEqual({ stallMinutes: 20, waitingMinutes: 15 });
 
@@ -254,8 +254,8 @@ describe('AgentHub HTTP API Endpoints', () => {
       url: '/api/config',
       headers: authHeaders(),
       payload: {
-        modelChainHard: ['claude-opus-4-6-thinking', 'gemini-3.8-flash-high'],
-        modelChainEasy: ['gemini-3.8-flash-low', 'codex:gpt-5.6-luna'],
+        modelChainHard: ['gemini-4-hydrogen-xhigh', 'gemini-4-hydrogen-high'],
+        modelChainEasy: ['gemini-4-hydrogen-low', 'codex:gpt-5.6-luna'],
         defaultTimeout: 7200,
         slotsPerCodexProfile: 3,
         watchdog: { stallMinutes: 4, waitingMinutes: 2 },
@@ -264,20 +264,20 @@ describe('AgentHub HTTP API Endpoints', () => {
     });
     expect(validRes.statusCode).toBe(200);
     const updated = JSON.parse(validRes.body);
-    expect(updated.modelChainHard).toEqual(['claude-opus-4-6-thinking', 'gemini-3.8-flash-high']);
+    expect(updated.modelChainHard).toEqual(['gemini-4-hydrogen-xhigh', 'gemini-4-hydrogen-high']);
     expect(updated.defaultTimeout).toBe(7200);
     expect(updated.slotsPerCodexProfile).toBe(3);
     expect(updated.watchdog).toEqual({ stallMinutes: 4, waitingMinutes: 2 });
     expect(updated.notifications).toEqual({ desktop: false, desktopLevel: 'important', quotaLowPct: 20 });
 
     // 4. Verify in-memory config updated immediately
-    expect(config.defaultModelChains.hard).toEqual(['claude-opus-4-6-thinking', 'gemini-3.8-flash-high']);
+    expect(config.defaultModelChains.hard).toEqual(['gemini-4-hydrogen-xhigh', 'gemini-4-hydrogen-high']);
     expect(config.defaultTimeout).toBe(7200);
     expect(config.notifications).toEqual({ desktop: false, desktopLevel: 'important', quotaLowPct: 20 });
 
     // 5. Verify saved to config.json
     const diskConfig = JSON.parse(fs.readFileSync(config.configFilePath, 'utf-8'));
-    expect(diskConfig.modelChainHard).toEqual(['claude-opus-4-6-thinking', 'gemini-3.8-flash-high']);
+    expect(diskConfig.modelChainHard).toEqual(['gemini-4-hydrogen-xhigh', 'gemini-4-hydrogen-high']);
     expect(diskConfig.defaultTimeout).toBe(7200);
     expect(diskConfig.notifications).toEqual({ desktop: false });
   });
@@ -333,7 +333,7 @@ describe('AgentHub HTTP API Endpoints', () => {
       pid: 12345,
       pidStart: null,
       profileName: 'p1',
-      model: 'gemini-3.8-flash-high',
+      model: 'gemini-4-hydrogen-high',
       engine: fakeEngine,
       startTime: Date.now(),
       timeoutMs: 10000,
@@ -932,7 +932,7 @@ describe('AgentHub HTTP API Endpoints', () => {
       id: 'run1',
       taskId: 'logproj/t1',
       engine: 'agy',
-      model: 'gemini-3.8-flash-high',
+      model: 'gemini-4-hydrogen-high',
       profileName: 'p1',
       logPath,
     });
@@ -1040,13 +1040,13 @@ describe('AgentHub HTTP API Endpoints', () => {
       url: '/api/tasks/patchproj~task-1',
       headers: authHeaders(),
       payload: {
-        modelChain: ['claude-sonnet-4-6', 'codex:gpt-5.6-luna'],
+        modelChain: ['gemini-4-hydrogen-medium', 'codex:gpt-5.6-luna'],
         level: 'hard',
       },
     });
     expect(resQueued.statusCode).toBe(200);
     const updated1 = JSON.parse(resQueued.body);
-    expect(JSON.parse(updated1.modelChain)).toEqual(['claude-sonnet-4-6', 'codex:gpt-5.6-luna']);
+    expect(JSON.parse(updated1.modelChain)).toEqual(['gemini-4-hydrogen-medium', 'codex:gpt-5.6-luna']);
     expect(updated1.level).toBe('hard');
     expect(sseUpdatedEvent?.taskId).toBe('patchproj/task-1');
 

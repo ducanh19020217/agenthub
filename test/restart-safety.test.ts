@@ -349,7 +349,7 @@ describe('worker survival across daemon restart (handoff & adoption)', () => {
       id: 'run-reused',
       taskId: 'p/t2',
       engine: 'agy',
-      model: 'gemini-3.8-flash-high',
+      model: 'gemini-4-hydrogen-high',
       profileName: 'p1',
       pid: process.pid,
       pidStart: null,
@@ -386,7 +386,7 @@ describe('worker survival across daemon restart (handoff & adoption)', () => {
       id: 'run-dead-done',
       taskId: 'p/t3',
       engine: 'agy',
-      model: 'gemini-3.8-flash-high',
+      model: 'gemini-4-hydrogen-high',
       profileName: 'p1',
       pid: 9999999, // dead PID
       startedAt: new Date(Date.now() - 30_000).toISOString(),
@@ -417,7 +417,7 @@ describe('worker survival across daemon restart (handoff & adoption)', () => {
     fs.writeFileSync(path.join(worktreePath, '.agenthub', 'DONE'), 'Done before restart');
 
     const profileModelRepo = new ProfileModelRepo(db);
-    profileModelRepo.setForProfile('p1', [{ modelId: 'gemini-3.8-flash-high', engine: 'agy', verified: true }]);
+    profileModelRepo.setForProfile('p1', [{ modelId: 'gemini-4-hydrogen-high', engine: 'agy', verified: true }]);
     db.prepare("UPDATE profile_models SET runVerified = 0 WHERE profileName = 'p1'").run();
 
     taskRepo.insert({ id: 'p/t-rv', projectId: 'p', slug: 't-rv', title: 'T rv', status: 'running', worktreePath });
@@ -425,7 +425,7 @@ describe('worker survival across daemon restart (handoff & adoption)', () => {
       id: 'run-dead-rv',
       taskId: 'p/t-rv',
       engine: 'agy',
-      model: 'gemini-3.8-flash-high',
+      model: 'gemini-4-hydrogen-high',
       profileName: 'p1',
       pid: 9999999, // dead PID
       startedAt: new Date(Date.now() - 30_000).toISOString(),
@@ -443,7 +443,7 @@ describe('worker survival across daemon restart (handoff & adoption)', () => {
     expect(runRepo.get('run-dead-rv')!.outcome).toBe('done');
     expect(taskRepo.get('p/t-rv')!.status).toBe('checking');
     expect(eventRepo.getRecent(30).some((e) => e.type === 'task.checking' && e.taskId === 'p/t-rv' && (e.payload || '').includes('restart_marker'))).toBe(true);
-    const row = profileModelRepo.getForProfile('p1').find((r) => r.modelId === 'gemini-3.8-flash-high');
+    const row = profileModelRepo.getForProfile('p1').find((r) => r.modelId === 'gemini-4-hydrogen-high');
     expect(row?.runVerified).toBeTruthy();
 
     scheduler.stop();
@@ -666,7 +666,7 @@ process.on('SIGTERM', () => { clearInterval(interval); process.exit(143); });
       id: 'run-worker-done',
       taskId: 'p/tcheck',
       engine: 'agy',
-      model: 'gemini-3.8-flash-high',
+      model: 'gemini-4-hydrogen-high',
       profileName: 'p1',
       startedAt: new Date(Date.now() - 60_000).toISOString(),
     });

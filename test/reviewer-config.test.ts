@@ -47,7 +47,7 @@ describe('reviewer order configuration', () => {
     expect(ReviewerOrderItemSchema.safeParse({ engine: 'claude', model: 'sonnet', profiles: [] }).success).toBe(true);
     expect(ReviewerOrderItemSchema.safeParse({ engine: 'claude', model: 'opus', profiles: [] }).success).toBe(true);
     expect(ReviewerOrderItemSchema.safeParse({ engine: 'claude', model: 'haiku', profiles: [] }).success).toBe(true);
-    expect(ReviewerOrderItemSchema.safeParse({ engine: 'claude', model: 'claude-sonnet-4-6', profiles: [] }).success).toBe(true);
+    expect(ReviewerOrderItemSchema.safeParse({ engine: 'claude', model: 'claude-sonnet-test', profiles: [] }).success).toBe(true);
     expect(ReviewerOrderItemSchema.safeParse({ engine: 'claude', model: 'claude:sonnet', profiles: [] }).success).toBe(true);
     expect(ReviewerOrderItemSchema.safeParse({ engine: 'claude', model: 'my-model', profiles: [] }).success).toBe(true);
 
@@ -84,8 +84,8 @@ describe('reviewer order configuration', () => {
 
   it('validates modelValidator and reviewerModelValidator with engine rules', () => {
     // modelValidator
-    expect(modelValidator.safeParse('gemini-3.8-flash-high').success).toBe(true);
-    expect(modelValidator.safeParse('claude-sonnet-4-6').success).toBe(true);
+    expect(modelValidator.safeParse('gemini-4-hydrogen-high').success).toBe(true);
+    expect(modelValidator.safeParse('gemini-4-hydrogen-medium').success).toBe(true);
     expect(modelValidator.safeParse('codex:gpt-5.6-luna').success).toBe(true);
     expect(modelValidator.safeParse('codex:gpt-4o').success).toBe(true);
     expect(modelValidator.safeParse('codex:x').success).toBe(true);
@@ -103,7 +103,7 @@ describe('reviewer order configuration', () => {
     expect(reviewerModelValidator.safeParse('claude-sonnet-4-6').success).toBe(true);
     expect(reviewerModelValidator.safeParse('codex:x').success).toBe(false);
     expect(reviewerModelValidator.safeParse('claude:x').success).toBe(false);
-    expect(reviewerModelValidator.safeParse('gemini-3.8-flash-high').success).toBe(false);
+    expect(reviewerModelValidator.safeParse('gemini-4-hydrogen-high').success).toBe(false);
     expect(reviewerModelValidator.safeParse('').success).toBe(false);
   });
 });

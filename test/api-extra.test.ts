@@ -119,8 +119,8 @@ describe('AgentHub API Extra Endpoints', () => {
 
     it('PUT /api/config successfully updates valid configuration and persists to disk', async () => {
       const payload = {
-        modelChainHard: ['gemini-3.8-flash-high', 'codex:gpt-5.6-luna'],
-        modelChainEasy: ['gemini-3.8-flash-medium'],
+        modelChainHard: ['gemini-4-hydrogen-high', 'codex:gpt-5.6-luna'],
+        modelChainEasy: ['gemini-4-hydrogen-medium'],
         slotsPerAgyProfile: 4,
         slotsPerCodexProfile: 3,
         defaultTimeout: 7200,
@@ -149,8 +149,8 @@ describe('AgentHub API Extra Endpoints', () => {
 
       expect(res.statusCode).toBe(200);
       const body = JSON.parse(res.body);
-      expect(body.modelChainHard).toEqual(['gemini-3.8-flash-high', 'codex:gpt-5.6-luna']);
-      expect(body.modelChainEasy).toEqual(['gemini-3.8-flash-medium']);
+      expect(body.modelChainHard).toEqual(['gemini-4-hydrogen-high', 'codex:gpt-5.6-luna']);
+      expect(body.modelChainEasy).toEqual(['gemini-4-hydrogen-medium']);
       expect(body.slotsPerAgyProfile).toBe(4);
       expect(body.slotsPerCodexProfile).toBe(3);
       expect(body.defaultTimeout).toBe(7200);
@@ -941,7 +941,7 @@ describe('AgentHub API Extra Endpoints', () => {
         pid: 99999,
         pidStart: null,
         profileName: 'p1',
-        model: 'gemini-3.8-flash-high',
+        model: 'gemini-4-hydrogen-high',
         engine: fakeEngine,
         startTime: Date.now(),
         timeoutMs: 10000,
@@ -1156,7 +1156,7 @@ describe('AgentHub API Extra Endpoints', () => {
         id: 'run-check-1',
         taskId: 'p-checks2/t-with-run',
         engine: 'agy',
-        model: 'gemini-3.8-flash-high',
+        model: 'gemini-4-hydrogen-high',
         profileName: 'p1',
         startedAt: '2026-10-15 10:00:00',
       });
@@ -1234,7 +1234,7 @@ describe('AgentHub API Extra Endpoints', () => {
         id: 'run-missing-log',
         taskId: 'p-log/t-norun',
         engine: 'agy',
-        model: 'gemini-3.8-flash-high',
+        model: 'gemini-4-hydrogen-high',
         profileName: 'p1',
         startedAt: '2026-10-15 10:00:00',
         logPath: path.join(tmpDir, 'nonexistent-log.log'),
@@ -1279,7 +1279,7 @@ describe('AgentHub API Extra Endpoints', () => {
         id: 'run-bound-1',
         taskId: 'p-log-bounds/t1',
         engine: 'agy',
-        model: 'gemini-3.8-flash-high',
+        model: 'gemini-4-hydrogen-high',
         profileName: 'p1',
         startedAt: '2026-10-15 10:00:00',
         logPath: logFilePath,
@@ -1368,7 +1368,7 @@ describe('AgentHub API Extra Endpoints', () => {
         id: 'run-r1',
         taskId: 'p-log-runs/t2',
         engine: 'agy',
-        model: 'gemini-3.8-flash-high',
+        model: 'gemini-4-hydrogen-high',
         profileName: 'p1',
         startedAt: '2026-10-15 10:00:00',
         logPath: logPath1,
@@ -1377,7 +1377,7 @@ describe('AgentHub API Extra Endpoints', () => {
         id: 'run-r2',
         taskId: 'p-log-runs/t2',
         engine: 'agy',
-        model: 'gemini-3.8-flash-high',
+        model: 'gemini-4-hydrogen-high',
         profileName: 'p1',
         startedAt: '2026-10-15 11:00:00',
         logPath: logPath2,

@@ -338,22 +338,22 @@ describe('GET /api/usage/daily integration & report generation', () => {
     // Profile: chinh, duration: 60s, codex/metrics tokens: 50,000
     db.prepare(
       `INSERT INTO runs (id, taskId, engine, model, profileName, startedAt, endedAt, outcome)
-       VALUES ('run-1', 'task-1', 'agy', 'gemini-3.8-flash-high', 'chinh', '2026-10-15 16:00:00', '2026-10-15 16:01:00', 'done')`
+       VALUES ('run-1', 'task-1', 'agy', 'gemini-4-hydrogen-high', 'chinh', '2026-10-15 16:00:00', '2026-10-15 16:01:00', 'done')`
     ).run();
     db.prepare(
       `INSERT INTO run_metrics (runId, taskId, engine, model, profileName, tokensUsed, durationMs)
-       VALUES ('run-1', 'task-1', 'agy', 'gemini-3.8-flash-high', 'chinh', 50000, 60000)`
+       VALUES ('run-1', 'task-1', 'agy', 'gemini-4-hydrogen-high', 'chinh', 50000, 60000)`
     ).run();
 
     // Run 2: On 2026-10-15 18:00:00 UTC -> in Asia/Ho_Chi_Minh is 2026-10-16 (01:00)!
     // Profile: g1, duration: 120s, usageBefore: 90, usageAfter: 89 (1% drop = 50,000 tokens)
     db.prepare(
       `INSERT INTO runs (id, taskId, engine, model, profileName, startedAt, endedAt, outcome)
-       VALUES ('run-2', 'task-1', 'agy', 'gemini-3.8-flash-high', 'g1', '2026-10-15 18:00:00', '2026-10-15 18:02:00', 'done')`
+       VALUES ('run-2', 'task-1', 'agy', 'gemini-4-hydrogen-high', 'g1', '2026-10-15 18:00:00', '2026-10-15 18:02:00', 'done')`
     ).run();
     db.prepare(
       `INSERT INTO run_metrics (runId, taskId, engine, model, profileName, usageBefore, usageAfter, durationMs)
-       VALUES ('run-2', 'task-1', 'agy', 'gemini-3.8-flash-high', 'g1', 90, 89, 120000)`
+       VALUES ('run-2', 'task-1', 'agy', 'gemini-4-hydrogen-high', 'g1', 90, 89, 120000)`
     ).run();
 
     // Run 3: On 2026-10-16 02:00:00 UTC -> in Asia/Ho_Chi_Minh is 2026-10-16 (09:00)

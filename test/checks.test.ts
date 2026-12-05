@@ -199,13 +199,13 @@ describe('checks and worktree excludes', () => {
     );
 
     db.prepare('INSERT INTO runs (id, taskId, engine, model, profileName) VALUES (?, ?, ?, ?, ?)').run(
-      'run-1', task.id, 'agy', 'gemini-3.8-flash-high', 'chinh',
+      'run-1', task.id, 'agy', 'gemini-4-hydrogen-high', 'chinh',
     );
     db.prepare('INSERT INTO runs (id, taskId, engine, model, profileName) VALUES (?, ?, ?, ?, ?)').run(
-      'run-2', task.id, 'agy', 'gemini-3.8-flash-high', 'chinh',
+      'run-2', task.id, 'agy', 'gemini-4-hydrogen-high', 'chinh',
     );
     db.prepare('INSERT INTO runs (id, taskId, engine, model, profileName) VALUES (?, ?, ?, ?, ?)').run(
-      'run-3', task.id, 'agy', 'gemini-3.8-flash-high', 'chinh',
+      'run-3', task.id, 'agy', 'gemini-4-hydrogen-high', 'chinh',
     );
 
     // 1. With symlink and .agenthub only -> checks should pass
@@ -376,10 +376,10 @@ describe('checks and worktree excludes', () => {
     );
 
     db.prepare('INSERT INTO runs (id, taskId, engine, model, profileName) VALUES (?, ?, ?, ?, ?)').run(
-      'run-1', task.id, 'agy', 'gemini-3.8-flash-high', 'chinh',
+      'run-1', task.id, 'agy', 'gemini-4-hydrogen-high', 'chinh',
     );
     db.prepare('INSERT INTO runs (id, taskId, engine, model, profileName) VALUES (?, ?, ?, ?, ?)').run(
-      'run-2', task.id, 'agy', 'gemini-3.8-flash-high', 'chinh',
+      'run-2', task.id, 'agy', 'gemini-4-hydrogen-high', 'chinh',
     );
 
     // 1. File with '<<<<<<<' in the middle of a line -> conflict-markers should pass
@@ -459,10 +459,10 @@ describe('checks and worktree excludes', () => {
     );
 
     db.prepare('INSERT INTO runs (id, taskId, engine, model, profileName) VALUES (?, ?, ?, ?, ?)').run(
-      'run-1', task.id, 'agy', 'gemini-3.8-flash-high', 'chinh',
+      'run-1', task.id, 'agy', 'gemini-4-hydrogen-high', 'chinh',
     );
     db.prepare('INSERT INTO runs (id, taskId, engine, model, profileName) VALUES (?, ?, ?, ?, ?)').run(
-      'run-2', task.id, 'agy', 'gemini-3.8-flash-high', 'chinh',
+      'run-2', task.id, 'agy', 'gemini-4-hydrogen-high', 'chinh',
     );
 
     // 1. Real directories for node_modules and web/node_modules

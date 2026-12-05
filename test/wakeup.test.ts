@@ -15,15 +15,18 @@ const row = (grp: string, remainingPct: number, resetAt: number): QuotaUsageRow 
 describe('planWakeup', () => {
   const state = { loggedIn: true, busy: false, nowSec: NOW };
 
-  it('wakes only the agy families whose 5h window is idle', () => {
+  it('wakes the remaining supported agy family when its 5h window is idle', () => {
     const usage = [row('Gemini Models', 70, NOW + 3600), row('Claude and GPT models', 100, NOW + 18_000)];
-    expect(planWakeup(agy, usage, DEFAULT_WAKEUP_CONFIG, state).models).toEqual(['claude-sonnet-4-6']);
+    expect(planWakeup(agy, usage, DEFAULT_WAKEUP_CONFIG, state).models).toEqual([]);
+    expect(planWakeup(agy, [row('Gemini Models', 100, NOW + 3600)], DEFAULT_WAKEUP_CONFIG, state).models)
+      .toEqual(['gemini-4-hydrogen-low']);
   });
 
   it('skips running windows unless forced, and never wakes busy, disabled or logged-out profiles', () => {
     const usage = [row('Gemini Models', 70, NOW + 3600), row('Claude and GPT models', 40, NOW + 3600)];
     expect(planWakeup(agy, usage, DEFAULT_WAKEUP_CONFIG, state).skip).toBe('Cửa sổ 5 giờ đang chạy');
-    expect(planWakeup(agy, usage, DEFAULT_WAKEUP_CONFIG, { ...state, force: true }).models).toHaveLength(2);
+    expect(planWakeup(agy, usage, DEFAULT_WAKEUP_CONFIG, { ...state, force: true }).models)
+      .toEqual(['gemini-4-hydrogen-low']);
     expect(planWakeup(agy, [], DEFAULT_WAKEUP_CONFIG, { ...state, busy: true }).skip).toBe('Hồ sơ đang chạy task');
     expect(planWakeup({ ...agy, enabled: 0 }, [], DEFAULT_WAKEUP_CONFIG, state).skip).toBe('Hồ sơ đang tắt');
     expect(planWakeup(agy, [], DEFAULT_WAKEUP_CONFIG, { ...state, loggedIn: false }).skip).toBe('Hồ sơ chưa đăng nhập');
@@ -79,7 +82,7 @@ describe('AppService wake-up', () => {
 
     expect(result.ok).toBe(true);
     expect(result.results.map((r) => r.target)).toEqual(DEFAULT_WAKEUP_CONFIG.agyModels);
-    expect(ran[0].args.slice(0, 4)).toEqual(['-p', 'Reply with the single word OK.', '--model', 'gemini-3.8-flash-low']);
+    expect(ran[0].args.slice(0, 4)).toEqual(['-p', 'Reply with the single word OK.', '--model', 'gemini-4-hydrogen-low']);
     expect(ran[0].env.HOME).toBe(path.join(tmpDir, 'agy-homes', 'g1'));
     expect(ran[0].env.DBUS_SESSION_BUS_ADDRESS).toBe('unix:path=/nonexistent/agy-no-keyring');
   });

@@ -132,7 +132,7 @@ function latestActiveAutoMergeSkipped(
       && success.id > event.id))
     .at(-1);
 }
-const ESCALATION_MODEL = 'claude-opus-4-6-thinking';
+const ESCALATION_MODEL = 'gemini-4-hydrogen-xhigh';
 
 const WORKTREE_USAGE_REFRESH_MS = 5 * 60_000;
 
@@ -334,12 +334,10 @@ function apiReview<T extends { createdAt: string }>(review: T): T {
 }
 
 export const VALID_AGY_MODELS = new Set([
-  'gemini-3.8-flash-high',
-  'gemini-3.8-flash-medium',
-  'gemini-3.8-flash-low',
-  'claude-sonnet-4-6',
-  'claude-opus-4-6-thinking',
-  'gpt-oss-120b-medium',
+  'gemini-4-hydrogen-high',
+  'gemini-4-hydrogen-xhigh',
+  'gemini-4-hydrogen-medium',
+  'gemini-4-hydrogen-low',
 ]);
 
 export const modelValidator = z

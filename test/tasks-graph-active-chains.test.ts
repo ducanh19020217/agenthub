@@ -51,7 +51,7 @@ describe('active task graph service and route', () => {
     ctx.db.prepare("UPDATE tasks SET status = 'done' WHERE id = ?").run(done.id);
     ctx.db.prepare("UPDATE tasks SET status = 'cancelled' WHERE id = ?").run(cancelled.id);
     ctx.db.prepare("UPDATE tasks SET status = 'pushed' WHERE id = ?").run(pushed.id);
-    ctx.runRepo.insert({ id: 'active-run', taskId: running.id, engine: 'agy', model: 'gemini-3.8-flash-medium', profileName: 'test', pid: 12345 });
+    ctx.runRepo.insert({ id: 'active-run', taskId: running.id, engine: 'agy', model: 'gemini-4-hydrogen-medium', profileName: 'test', pid: 12345 });
     expect(ctx.runRepo.getRunning().map((run) => run.taskId)).toContain(running.id);
   });
 

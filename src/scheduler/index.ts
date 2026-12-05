@@ -33,7 +33,7 @@ import { getModelFamily, getModelEngine, isKnownModel, isImageModel, parseImageM
 import { DEFAULT_CODEX_DISCOVERED_MODELS, DEFAULT_CLAUDE_DISCOVERED_MODELS } from '../models/index.js';
 import { DependencyContext, isDeletableWorktreePath, WorktreeService } from '../worktrees/index.js';
 import { ensureWorktreeNodeModules, nodeModulesCacheSummary, pruneNodeModulesCache } from '../cache.js';
-import { AgentHubConfig, DEFAULT_SCHEDULER_LIMITS } from '../config.js';
+import { AgentHubConfig, DEFAULT_MODEL_CHAINS, DEFAULT_SCHEDULER_LIMITS } from '../config.js';
 import { ProfileLockService } from '../profiles/locks.js';
 import { sameAccount } from '../profiles/account.js';
 import { isProfileLoggedIn } from '../profiles/index.js';
@@ -277,7 +277,7 @@ function isContentReview(by: string | undefined, source: ReviewSource): boolean 
 
 /** Times an arbiter rejection sends a task back before it is blocked for a person. */
 const ARBITER_ROUNDS = 2;
-const ARBITER_RETRY_MODEL = 'claude-opus-4-6-thinking';
+const ARBITER_RETRY_MODEL = 'gemini-4-hydrogen-xhigh';
 /** How long a profile/model pair the provider rejected as unknown stays out of selection. */
 const MODEL_UNAVAILABLE_BLOCK_MS = 24 * 60 * 60 * 1000;
 
@@ -4523,9 +4523,13 @@ export class Scheduler {
       ? (projectImageChain.length ? projectImageChain : this.config.imageModelChain || [])
       : ((task.level === 'hard' ? defaults?.hard : defaults?.easy) || []);
     if (chain.length === 0) chain = defaultChain;
-    const usable = this.filterUsableModels(task, chain);
-    // A task chain made only of models no engine knows must not fail the task: use the defaults.
-    if (usable.length === 0 && chain !== defaultChain) return this.filterUsableModels(task, defaultChain);
+    let usable = this.filterUsableModels(task, chain);
+    // Old stored task/config chains may contain models the engine no longer supports.
+    if (usable.length === 0 && chain !== defaultChain) usable = this.filterUsableModels(task, defaultChain);
+    // If persisted defaults are also unusable, fall back to the current built-in text defaults.
+    if (usable.length === 0 && task.kind !== 'asset') {
+      usable = this.filterUsableModels(task, task.level === 'hard' ? DEFAULT_MODEL_CHAINS.hard : DEFAULT_MODEL_CHAINS.easy);
+    }
     return usable;
   }
 

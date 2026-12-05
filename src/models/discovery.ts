@@ -18,12 +18,10 @@ export interface DiscoveredModelItem {
 }
 
 export const DEFAULT_AGY_DISCOVERED_MODELS: DiscoveredModelItem[] = [
-  { id: 'gemini-3.8-flash-high', name: 'Gemini 3.8 Flash (High)', engine: 'agy', capability: 'text', verified: false },
-  { id: 'gemini-3.8-flash-medium', name: 'Gemini 3.8 Flash (Medium)', engine: 'agy', capability: 'text', verified: false },
-  { id: 'gemini-3.8-flash-low', name: 'Gemini 3.8 Flash (Low)', engine: 'agy', capability: 'text', verified: false },
-  { id: 'claude-sonnet-4-6', name: 'Claude Sonnet 4.6 (Thinking)', engine: 'agy', capability: 'text', verified: false },
-  { id: 'claude-opus-4-6-thinking', name: 'Claude Opus 4.6 (Thinking)', engine: 'agy', capability: 'text', verified: false },
-  { id: 'gpt-oss-120b-medium', name: 'GPT-OSS 120B (Medium)', engine: 'agy', capability: 'text', verified: false },
+  { id: 'gemini-4-hydrogen-high', name: 'Gemini 4 Hydrogen (High)', engine: 'agy', capability: 'text', verified: false },
+  { id: 'gemini-4-hydrogen-xhigh', name: 'Gemini 4 Hydrogen (XHigh)', engine: 'agy', capability: 'text', verified: false },
+  { id: 'gemini-4-hydrogen-medium', name: 'Gemini 4 Hydrogen (Medium)', engine: 'agy', capability: 'text', verified: false },
+  { id: 'gemini-4-hydrogen-low', name: 'Gemini 4 Hydrogen (Low)', engine: 'agy', capability: 'text', verified: false },
 ];
 
 export const DEFAULT_CODEX_DISCOVERED_MODELS: DiscoveredModelItem[] = [

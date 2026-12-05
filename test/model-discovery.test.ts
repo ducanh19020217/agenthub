@@ -24,32 +24,30 @@ describe('Model Discovery Parsers', () => {
   it('parseAgyModelsOutput handles spinner output, tabs and spaces correctly', () => {
     const rawOutput = [
       '⠋ Fetching available models...⠙ Fetching available models...',
-      'gemini-3.8-flash-high\tGemini 3.8 Flash (High)',
-      'gemini-3.8-flash-medium   Gemini 3.8 Flash (Medium)',
-      'claude-sonnet-4-6\tClaude Sonnet 4.6 (Thinking)',
-      'claude-opus-4-6-thinking   Claude Opus 4.6 (Thinking)',
-      'gpt-oss-120b-medium\tGPT-OSS 120B (Medium)',
+      'gemini-4-hydrogen-high\tGemini 4 Hydrogen (High)',
+      'gemini-4-hydrogen-xhigh   Gemini 4 Hydrogen (XHigh)',
+      'gemini-4-hydrogen-medium\tGemini 4 Hydrogen (Medium)',
+      'gemini-4-hydrogen-low   Gemini 4 Hydrogen (Low)',
     ].join('\n');
 
     const result = parseAgyModelsOutput(rawOutput);
-    expect(result).toHaveLength(5);
+    expect(result).toHaveLength(4);
     expect(result[0]).toEqual({
-      id: 'gemini-3.8-flash-high',
-      name: 'Gemini 3.8 Flash (High)',
+      id: 'gemini-4-hydrogen-high',
+      name: 'Gemini 4 Hydrogen (High)',
       engine: 'agy',
       capability: 'text',
       verified: true,
     });
     expect(result[1]).toEqual({
-      id: 'gemini-3.8-flash-medium',
-      name: 'Gemini 3.8 Flash (Medium)',
+      id: 'gemini-4-hydrogen-xhigh',
+      name: 'Gemini 4 Hydrogen (XHigh)',
       engine: 'agy',
       capability: 'text',
       verified: true,
     });
-    expect(result[2].id).toBe('claude-sonnet-4-6');
-    expect(result[3].id).toBe('claude-opus-4-6-thinking');
-    expect(result[4].id).toBe('gpt-oss-120b-medium');
+    expect(result[2].id).toBe('gemini-4-hydrogen-medium');
+    expect(result[3].id).toBe('gemini-4-hydrogen-low');
   });
 
   it('parseCodexModelsData extracts non-hidden models and prefixes codex:', () => {
@@ -158,7 +156,7 @@ describe('Engine Model Discovery with Fixtures', () => {
       calledArgs = args;
       calledEnv = options.env;
       return {
-        stdout: 'gemini-3.8-flash-high\tGemini 3.8 Flash (High)\nclaude-sonnet-4-6\tClaude Sonnet 4.6',
+        stdout: 'gemini-4-hydrogen-high\tGemini 4 Hydrogen (High)\ngemini-4-hydrogen-medium\tGemini 4 Hydrogen (Medium)',
         stderr: '',
       };
     };
@@ -172,8 +170,8 @@ describe('Engine Model Discovery with Fixtures', () => {
     expect(calledEnv.HOME).toBe(profile.home);
     expect(calledEnv.TERM).toBe('dumb');
     expect(models).toHaveLength(2);
-    expect(models[0].id).toBe('gemini-3.8-flash-high');
-    expect(models[1].id).toBe('claude-sonnet-4-6');
+    expect(models[0].id).toBe('gemini-4-hydrogen-high');
+    expect(models[1].id).toBe('gemini-4-hydrogen-medium');
   });
 
   it('discoverCodexModels reads from models_cache.json fixture when present', async () => {
@@ -380,7 +378,7 @@ describe('ModelDiscoveryService DB Caching & Fallback', () => {
     });
 
     const mockExecFile = async () => ({
-      stdout: 'gemini-3.8-flash-high\tGemini 3.8 Flash (High)\nclaude-opus-4-6-thinking\tClaude Opus 4.6',
+      stdout: 'gemini-4-hydrogen-high\tGemini 4 Hydrogen (High)\ngemini-4-hydrogen-xhigh\tGemini 4 Hydrogen (XHigh)',
       stderr: '',
     });
 
@@ -392,13 +390,12 @@ describe('ModelDiscoveryService DB Caching & Fallback', () => {
     const models = await service.discoverForProfile(profile);
 
     expect(models).toHaveLength(2);
-    expect(models.map((m) => m.id)).toEqual(['gemini-3.8-flash-high', 'claude-opus-4-6-thinking']);
+    expect(models.map((m) => m.id)).toEqual(['gemini-4-hydrogen-high', 'gemini-4-hydrogen-xhigh']);
 
     // Check DB persistence
     const saved = profileModelRepo.getForProfile('agy-worker');
     expect(saved).toHaveLength(2);
-    expect(saved[0].modelId).toBe('claude-opus-4-6-thinking');
-    expect(saved[1].modelId).toBe('gemini-3.8-flash-high');
+    expect(saved.map((model) => model.modelId)).toEqual(['gemini-4-hydrogen-high', 'gemini-4-hydrogen-xhigh']);
     expect(saved[0].verified).toBe(1);
   });
 
@@ -744,7 +741,7 @@ describe('ModelDiscoveryService DB Caching & Fallback', () => {
 
     // Seed previous cached models in DB
     profileModelRepo.setForProfile('agy-cached', [
-      { modelId: 'gemini-3.8-flash-low', modelName: 'Gemini 3.8 Flash (Low)', engine: 'agy', verified: true },
+      { modelId: 'gemini-4-hydrogen-low', modelName: 'Gemini 4 Hydrogen (Low)', engine: 'agy', verified: true },
     ]);
 
     // Mock failing execFile
@@ -760,7 +757,7 @@ describe('ModelDiscoveryService DB Caching & Fallback', () => {
     const models = await service.discoverForProfile(profile);
 
     expect(models).toHaveLength(1);
-    expect(models[0].id).toBe('gemini-3.8-flash-low');
+    expect(models[0].id).toBe('gemini-4-hydrogen-low');
     expect(models[0].verified).toBe(true);
   });
 
@@ -806,10 +803,10 @@ describe('ModelDiscoveryService DB Caching & Fallback', () => {
       accountType: 'personal',
     });
     profileModelRepo.setForProfile('agy-p1', [
-      { modelId: 'gemini-3.8-flash-high', modelName: 'Gemini 3.8 Flash (High)', engine: 'agy', verified: true },
+      { modelId: 'gemini-4-hydrogen-high', modelName: 'Gemini 4 Hydrogen (High)', engine: 'agy', verified: true },
     ]);
 
-    // 2. Add second agy profile that also has gemini-3.8-flash-high
+    // 2. Add second agy profile that also has gemini-4-hydrogen-high
     profileRepo.upsert({
       name: 'agy-p2',
       engine: 'agy',
@@ -819,8 +816,8 @@ describe('ModelDiscoveryService DB Caching & Fallback', () => {
       accountType: 'personal',
     });
     profileModelRepo.setForProfile('agy-p2', [
-      { modelId: 'gemini-3.8-flash-high', modelName: 'Gemini 3.8 Flash (High)', engine: 'agy', verified: true },
-      { modelId: 'claude-sonnet-4-6', modelName: 'Claude Sonnet 4.6', engine: 'agy', verified: true },
+      { modelId: 'gemini-4-hydrogen-high', modelName: 'Gemini 4 Hydrogen (High)', engine: 'agy', verified: true },
+      { modelId: 'gemini-4-hydrogen-medium', modelName: 'Gemini 4 Hydrogen (Medium)', engine: 'agy', verified: true },
     ]);
 
     // 3. Add codex profile with auth.json
@@ -843,8 +840,8 @@ describe('ModelDiscoveryService DB Caching & Fallback', () => {
     // Config with a model not provided by any profile
     const fakeConfig: any = {
       defaultModelChains: {
-        hard: ['gemini-3.8-flash-high', 'nonexistent-model'],
-        easy: ['claude-sonnet-4-6'],
+        hard: ['gemini-4-hydrogen-high', 'nonexistent-model'],
+        easy: ['gemini-4-hydrogen-medium'],
       },
       reviewer: {
         order: [{ engine: 'codex', model: 'codex:gpt-6.1-sol', profiles: [] }],
@@ -858,12 +855,12 @@ describe('ModelDiscoveryService DB Caching & Fallback', () => {
     };
 
     const result = AppService.prototype.getModelOptions.call(service as any);
-    expect(result.suggestions).toContain('gemini-3.8-flash-high');
-    expect(result.suggestions).toContain('claude-sonnet-4-6');
+    expect(result.suggestions).toContain('gemini-4-hydrogen-high');
+    expect(result.suggestions).toContain('gemini-4-hydrogen-medium');
     expect(result.suggestions).toContain('codex:gpt-6.1-sol');
     expect(result.suggestions).not.toContain('nonexistent-model');
 
-    const flashHigh = result.models.find((m: any) => m.id === 'gemini-3.8-flash-high');
+    const flashHigh = result.models.find((m: any) => m.id === 'gemini-4-hydrogen-high');
     expect(flashHigh?.profiles).toEqual(['agy-p1', 'agy-p2']);
     expect(flashHigh?.available).toBe(true);
 
@@ -898,14 +895,14 @@ describe('ModelDiscoveryService DB Caching & Fallback', () => {
 
     const result = AppService.prototype.getModelOptions.call(service as any);
     // Unverified default models must NOT list unverified-agy in profiles, and must be available: false
-    const flashHigh = result.models.find((m) => m.id === 'gemini-3.8-flash-high');
+    const flashHigh = result.models.find((m) => m.id === 'gemini-4-hydrogen-high');
     expect(flashHigh).toBeDefined();
     expect(flashHigh?.profiles).toEqual([]);
     expect(flashHigh?.verified).toBe(false);
     expect(flashHigh?.available).toBe(false);
     expect(flashHigh?.warning).toBe('Not verified by any account');
     expect(flashHigh?.warningCode).toBe('unverified_account');
-    expect(result.suggestions).not.toContain('gemini-3.8-flash-high');
+    expect(result.suggestions).not.toContain('gemini-4-hydrogen-high');
   });
 
   it('getModelOptions preserves provider rejection when another profile exposes the same model', () => {
@@ -947,7 +944,7 @@ describe('ModelDiscoveryService DB Caching & Fallback', () => {
       defaultModelChains: { hard: [], easy: [] },
       reviewer: { order: [] },
       brain: {
-        model: 'claude-opus-4-6-thinking',
+        model: 'gemini-4-hydrogen-xhigh',
         fallback: [
           { type: 'model', model: 'custom-brain-fallback-model' },
           { type: 'wait' },
@@ -963,7 +960,7 @@ describe('ModelDiscoveryService DB Caching & Fallback', () => {
 
     const result = AppService.prototype.getModelOptions.call(service as any);
     expect(result.configured).toContain('custom-brain-fallback-model');
-    expect(result.configured).toContain('claude-opus-4-6-thinking');
+    expect(result.configured).toContain('gemini-4-hydrogen-xhigh');
 
     const fallbackItem = result.models.find((m) => m.id === 'custom-brain-fallback-model');
     expect(fallbackItem).toBeDefined();
@@ -974,14 +971,14 @@ describe('ModelDiscoveryService DB Caching & Fallback', () => {
   });
 
   it('isKnownModel checks discovered models and falls back to hardcoded models', () => {
-    expect(isKnownModel('gemini-3.8-flash-high')).toBe(true);
+    expect(isKnownModel('gemini-4-hydrogen-high')).toBe(true);
     expect(isKnownModel('unknown-model')).toBe(false);
 
     // With custom discovered models
-    const custom = new Set(['my-custom-model', 'gemini-3.8-flash-high']);
+    const custom = new Set(['my-custom-model', 'gemini-4-hydrogen-high']);
     expect(isKnownModel('my-custom-model', custom)).toBe(true);
-    expect(isKnownModel('gemini-3.8-flash-high', custom)).toBe(true);
-    expect(isKnownModel('claude-opus-4-6-thinking', custom)).toBe(false);
+    expect(isKnownModel('gemini-4-hydrogen-high', custom)).toBe(true);
+    expect(isKnownModel('gemini-4-hydrogen-xhigh', custom)).toBe(false);
     // When discovered models only contain agy models, codex engine models fall back to defined fallback models
     expect(isKnownModel('codex:gpt-5.6-luna', custom)).toBe(true);
     expect(isKnownModel('codex:non-existent', custom)).toBe(false);
@@ -1019,8 +1016,8 @@ describe('ModelDiscoveryService DB Caching & Fallback', () => {
     } as any);
 
     expect(known.has('gemini-custom-model')).toBe(true);
-    expect(known.has('gemini-3.8-flash-high')).toBe(true);
-    expect(known.has('claude-opus-4-6-thinking')).toBe(true);
+    expect(known.has('gemini-4-hydrogen-high')).toBe(true);
+    expect(known.has('gemini-4-hydrogen-xhigh')).toBe(true);
   });
 
   it('Scheduler.profileHasModel only allows defined fallback models for undiscovered codex profiles', () => {
@@ -1067,7 +1064,7 @@ describe('ModelDiscoveryService DB Caching & Fallback', () => {
     expect(Scheduler.prototype.profileHasModel.call(scheduler as any, 'claude-undiscovered', 'claude:sonnet')).toBe(true);
     expect(Scheduler.prototype.profileHasModel.call(scheduler as any, 'claude-undiscovered', 'opus')).toBe(true);
     expect(Scheduler.prototype.profileHasModel.call(scheduler as any, 'claude-undiscovered', 'haiku')).toBe(true);
-    expect(Scheduler.prototype.profileHasModel.call(scheduler as any, 'claude-undiscovered', 'claude-sonnet-4-6')).toBe(false);
+    expect(Scheduler.prototype.profileHasModel.call(scheduler as any, 'claude-undiscovered', 'gemini-4-hydrogen-medium')).toBe(false);
     expect(Scheduler.prototype.profileHasModel.call(scheduler as any, 'claude-undiscovered', 'claude-fake-model')).toBe(false);
   });
 

@@ -26,7 +26,7 @@ describe('image model ids and asset settings', () => {
     expect([...KNOWN_IMAGE_MODELS]).toHaveLength(3);
     expect(isKnownModel('image:codex:gpt-image')).toBe(true);
     expect(isKnownModel('image:agy:unknown')).toBe(false);
-    expect(isKnownModel('gemini-3.8-flash-high')).toBe(true);
+    expect(isKnownModel('gemini-4-hydrogen-high')).toBe(true);
     expect(isKnownModel('codex:gpt-5.6-luna')).toBe(true);
   });
 
@@ -34,7 +34,7 @@ describe('image model ids and asset settings', () => {
     expect(ProjectSettingsSchema.parse({}).assets).toMatchObject({ enabled: false, outputDir: 'assets/generated', size: '1024x1024', format: 'png', modelChain: [], allowedProfiles: [] });
     expect(ProjectSettingsInputSchema.safeParse({ assets: { outputDir: '../outside' } }).success).toBe(false);
     expect(ProjectSettingsInputSchema.safeParse({ assets: { size: 'wide' } }).success).toBe(false);
-    expect(ProjectSettingsInputSchema.safeParse({ assets: { modelChain: ['gemini-3.8-flash-high'] } }).success).toBe(false);
+    expect(ProjectSettingsInputSchema.safeParse({ assets: { modelChain: ['gemini-4-hydrogen-high'] } }).success).toBe(false);
   });
 
   it('validates global image chains and keeps code chains text-only', () => {

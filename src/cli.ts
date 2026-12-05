@@ -1113,7 +1113,7 @@ export async function cmdProfile(
         const logPath = path.join(config.logsDir, 'profile-check', `${p.name}-${crypto.randomUUID()}.log`);
         const child = new AgyEngine().spawn({
           profile: p,
-          model: 'gemini-3.8-flash-low',
+          model: 'gemini-4-hydrogen-low',
           cwd: process.cwd(),
           prompt: 'OK',
           logPath,

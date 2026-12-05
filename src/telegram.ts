@@ -3009,7 +3009,7 @@ export class TelegramBotService {
           const level = (taskIdOrParam === 'hard' ? 'hard' : 'easy') as 'easy' | 'hard';
           const defaultModel =
             this.config.defaultModelChains[level]?.[0] ||
-            (level === 'hard' ? 'codex:gpt-5.6-luna' : 'gemini-3.8-flash-medium');
+            (level === 'hard' ? 'codex:gpt-5.6-luna' : 'gemini-4-hydrogen-medium');
           const modelOpts = this.service.getModelOptions();
           const allModels = Array.from(
             new Set([...(modelOpts.configured || []), ...(modelOpts.suggestions || [])]),

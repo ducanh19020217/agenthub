@@ -54,7 +54,7 @@ describe('database migrations', () => {
         oldDb.prepare('INSERT INTO projects (id, name, path) VALUES (?, ?, ?)').run('p', 'Project', dir);
         oldDb.prepare('INSERT INTO profiles (name, engine, kind) VALUES (?, ?, ?)').run('profile', 'agy', 'isolated');
         oldDb.prepare('INSERT INTO tasks (id, projectId, slug, title) VALUES (?, ?, ?, ?)').run('p/task', 'p', 'task', 'Task');
-        oldDb.prepare('INSERT INTO runs (id, taskId, engine, model, profileName) VALUES (?, ?, ?, ?, ?)').run('run-1', 'p/task', 'agy', 'gemini-3.8-flash-low', 'profile');
+        oldDb.prepare('INSERT INTO runs (id, taskId, engine, model, profileName) VALUES (?, ?, ?, ?, ?)').run('run-1', 'p/task', 'agy', 'gemini-4-hydrogen-low', 'profile');
       }
       if (version === 2) {
         oldDb.prepare('INSERT INTO quota_usage (profileName, grp, window, remainingPct, resetAt, fetchedAt) VALUES (?, ?, ?, ?, ?, ?)').run('profile', 'gemini', '5h', 50, 100, 100);

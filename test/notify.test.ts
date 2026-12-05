@@ -627,8 +627,8 @@ describe('NotificationService (Desktop Notifications)', () => {
     const quota = new QuotaService(quotaMarkRepo, profileRepo);
     profileRepo.update('chinh', { enabled: 0 });
     profileRepo.update('g1', { authState: 'not_logged_in' });
-    expect(quota.runnableCapacity(['gemini-3.8-flash-medium'])).toEqual([]);
-    expect(quota.capacitySnapshot(['gemini-3.8-flash-medium'])).toMatchObject({ runnable: [], nextResetAt: null, nextReset: undefined });
+    expect(quota.runnableCapacity(['gemini-4-hydrogen-medium'])).toEqual([]);
+    expect(quota.capacitySnapshot(['gemini-4-hydrogen-medium'])).toMatchObject({ runnable: [], nextResetAt: null, nextReset: undefined });
 
     profileRepo.update('g1', { authState: 'ok' });
     profileRepo.update('chinh', { enabled: 1 });
@@ -636,10 +636,10 @@ describe('NotificationService (Desktop Notifications)', () => {
     quotaMarkRepo.mark('g1', 'gemini', now + 10);
     quotaMarkRepo.mark('g1', 'claude', now + 20);
     quotaMarkRepo.mark('chinh', 'claude', now + 20);
-    const snapshot = quota.capacitySnapshot(['gemini-3.8-flash-medium', 'claude-sonnet-4-6'], now);
+    const snapshot = quota.capacitySnapshot(['gemini-4-hydrogen-medium', 'claude-test-model'], now);
     expect(snapshot.runnable.some((entry) => entry.family === 'gemini' && entry.profileName === 'chinh')).toBe(true);
     expect(snapshot.nextResetAt).toBe(now + 20);
-    expect(snapshot.nextReset?.model).toBe('claude-sonnet-4-6');
+    expect(snapshot.nextReset?.model).toBe('claude-test-model');
   });
 
   it('areAllProfilesQuotaExhaustedForFamily does not conflate claude engine profiles with agy profiles', () => {

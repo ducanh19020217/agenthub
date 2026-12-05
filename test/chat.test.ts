@@ -30,7 +30,7 @@ describe('AgentHub Chat Backend API (t-chat-api)', () => {
     const snapshot = buildHubSnapshot({
       projects: [{ id: 'p', name: 'Demo', path: '/tmp/demo', defaultBranch: 'main' }],
       tasks: [{ id: 'p/t', projectId: 'p', title: 'Running task', status: 'running' }],
-      runs: [{ taskId: 'p/t', model: 'gemini-3.8-flash-high', outcome: null }],
+      runs: [{ taskId: 'p/t', model: 'gemini-4-hydrogen-high', outcome: null }],
       profiles: [{ name: 'g1', engine: 'agy', email: 'ducanh@example.com', authState: 'ok' }],
       quotaUsage: [{ profileName: 'g1', grp: 'gemini', window: '5h', remainingPct: 72 }],
       quotaMarks: [],
@@ -42,7 +42,7 @@ describe('AgentHub Chat Backend API (t-chat-api)', () => {
     });
     expect(snapshot).toContain('g1 · agy · du***@example.com');
     expect(snapshot).not.toContain('ducanh@example.com');
-    expect(snapshot).toContain('p/t Running task (running, gemini-3.8-flash-high)');
+    expect(snapshot).toContain('p/t Running task (running, gemini-4-hydrogen-high)');
     expect(snapshot.length).toBeLessThanOrEqual(9000);
     const args = buildClaudeArgs({ mcpConfigPath: '/tmp/mcp.json', hubSnapshot: snapshot });
     expect(args).toContain(buildBrainPrompt());

@@ -66,20 +66,20 @@ describe('parseResetTime', () => {
 });
 
 describe('getModelFamily', () => {
-  it('claude-opus-4-6-thinking → claude', () => {
-    expect(getModelFamily('claude-opus-4-6-thinking')).toBe('claude');
+  it('claude-opus-anything → claude', () => {
+    expect(getModelFamily('claude-opus-anything')).toBe('claude');
   });
 
-  it('gemini-3.8-flash-high → gemini', () => {
-    expect(getModelFamily('gemini-3.8-flash-high')).toBe('gemini');
+  it('gemini-4-hydrogen-high → gemini', () => {
+    expect(getModelFamily('gemini-4-hydrogen-high')).toBe('gemini');
   });
 
   it('codex:gpt-5.6-luna → codex', () => {
     expect(getModelFamily('codex:gpt-5.6-luna')).toBe('codex');
   });
 
-  it('gpt-oss-120b-medium → gpt', () => {
-    expect(getModelFamily('gpt-oss-120b-medium')).toBe('gpt');
+  it('gpt-any-model → gpt', () => {
+    expect(getModelFamily('gpt-any-model')).toBe('gpt');
   });
 });
 
@@ -89,8 +89,8 @@ describe('getModelEngine', () => {
   });
 
   it('non-codex models → agy engine', () => {
-    expect(getModelEngine('claude-opus-4-6-thinking')).toBe('agy');
-    expect(getModelEngine('gemini-3.8-flash-high')).toBe('agy');
+    expect(getModelEngine('claude-opus-anything')).toBe('agy');
+    expect(getModelEngine('gemini-4-hydrogen-high')).toBe('agy');
   });
 });
 
@@ -175,12 +175,12 @@ describe('CodexEngine sandbox configuration', () => {
       const engine = new AgyEngine(fakeAgy);
       const profile = { name: 'test-agy', engine: 'agy', kind: 'default', home: null, email: null, enabled: 1 } as never;
       const small = 'small prompt';
-      const smallChild = engine.spawn({ profile, model: 'gemini-3.8-flash-low', cwd: tmp, prompt: small, logPath: path.join(tmp, 'small.log'), env: { ARGV_OUT: dump } });
+      const smallChild = engine.spawn({ profile, model: 'gemini-4-hydrogen-low', cwd: tmp, prompt: small, logPath: path.join(tmp, 'small.log'), env: { ARGV_OUT: dump } });
       await new Promise<void>((resolve) => smallChild.once('exit', () => resolve()));
-      expect(JSON.parse(fs.readFileSync(dump, 'utf8'))).toEqual(['-p', small, '--model', 'gemini-3.8-flash-low', '--dangerously-skip-permissions', '--print-timeout', '0']);
+      expect(JSON.parse(fs.readFileSync(dump, 'utf8'))).toEqual(['-p', small, '--model', 'gemini-4-hydrogen-low', '--dangerously-skip-permissions', '--print-timeout', '0']);
 
       const prompt = 'é'.repeat(150_000);
-      const largeChild = engine.spawn({ profile, model: 'gemini-3.8-flash-low', cwd: tmp, prompt, logPath: path.join(tmp, 'large.log'), env: { ARGV_OUT: dump } });
+      const largeChild = engine.spawn({ profile, model: 'gemini-4-hydrogen-low', cwd: tmp, prompt, logPath: path.join(tmp, 'large.log'), env: { ARGV_OUT: dump } });
       await new Promise<void>((resolve) => largeChild.once('exit', () => resolve()));
       const args = JSON.parse(fs.readFileSync(dump, 'utf8')) as string[];
       expect(args.every((arg) => Buffer.byteLength(arg, 'utf8') < 10 * 1024)).toBe(true);

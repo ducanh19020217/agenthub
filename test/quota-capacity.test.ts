@@ -90,21 +90,21 @@ describe('QuotaService capacity and snapshots', () => {
     quotaMarkRepo.mark('g1', 'claude', now + 500);
     quotaMarkRepo.mark('g2', 'claude', now + 300);
 
-    const snapshot = quotaService.capacitySnapshot(['gemini-3.8-flash-high', 'claude-sonnet-4-6'], now);
+    const snapshot = quotaService.capacitySnapshot(['gemini-4-hydrogen-high', 'claude-test-model'], now);
     // gemini is still runnable (via g2)
     expect(snapshot.runnable.some((entry) => entry.family === 'gemini' && entry.profileName === 'g2')).toBe(true);
     // claude has no runnable profile, so nextReset must be claude at now + 300 (not gemini at now + 10!)
     expect(snapshot.nextResetAt).toBe(now + 300);
     expect(snapshot.nextReset).toMatchObject({
       profileName: 'g2',
-      model: 'claude-sonnet-4-6',
+      model: 'claude-test-model',
       at: now + 300,
     });
   });
 
   it('capacitySnapshot returns null nextReset when everything is runnable', () => {
     profileRepo.upsert({ name: 'g1', engine: 'agy', kind: 'isolated', home: tmpDir, email: null, enabled: 1 });
-    const snapshot = quotaService.capacitySnapshot(['gemini-3.8-flash-high']);
+    const snapshot = quotaService.capacitySnapshot(['gemini-4-hydrogen-high']);
     expect(snapshot.runnable).toHaveLength(1);
     expect(snapshot.nextResetAt).toBeNull();
     expect(snapshot.nextReset).toBeUndefined();
@@ -117,7 +117,7 @@ describe('QuotaService capacity and snapshots', () => {
     quotaMarkRepo.mark('disabled', 'claude', now + 10);
     quotaMarkRepo.mark('logged-out', 'claude', now + 20);
 
-    const snapshot = quotaService.capacitySnapshot(['claude-sonnet-4-6'], now);
+    const snapshot = quotaService.capacitySnapshot(['claude-test-model'], now);
     expect(snapshot.runnable).toHaveLength(0);
     expect(snapshot.nextResetAt).toBeNull();
     expect(snapshot.nextReset).toBeUndefined();
@@ -126,8 +126,8 @@ describe('QuotaService capacity and snapshots', () => {
   it('formatRunnableCapacity formats single-account and multi-account groups cleanly', () => {
     const formatted = formatRunnableCapacity({
       runnable: [
-        { profileName: 'g1', engine: 'agy', family: 'gemini', model: 'gemini-3.8-flash-high' },
-        { profileName: 'g2', engine: 'agy', family: 'gemini', model: 'gemini-3.8-flash-high' },
+        { profileName: 'g1', engine: 'agy', family: 'gemini', model: 'gemini-4-hydrogen-high' },
+        { profileName: 'g2', engine: 'agy', family: 'gemini', model: 'gemini-4-hydrogen-high' },
         { profileName: 'codeX1', engine: 'codex', family: 'codex', model: 'codex:gpt-5.6-luna' },
       ],
       nextResetAt: null,

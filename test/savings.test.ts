@@ -252,13 +252,13 @@ describe('SavingsService and GET /api/savings integration', () => {
     const run1Id = 'run-1';
     ctx.db.prepare(
       `INSERT INTO runs (id, taskId, engine, model, profileName, startedAt, endedAt, outcome)
-       VALUES (?, 'proj-a/t-1', 'agy', 'gemini-3.8-flash-high', 'p1', '2026-10-15T10:00:00.000Z', '2026-10-15T10:30:00.000Z', 'done')`,
+       VALUES (?, 'proj-a/t-1', 'agy', 'gemini-4-hydrogen-high', 'p1', '2026-10-15T10:00:00.000Z', '2026-10-15T10:30:00.000Z', 'done')`,
     ).run(run1Id);
 
     // Run metric for run 1: 100% down to 90% in 5h window => 10% * 5_000_000 = 500,000 tokens
     ctx.db.prepare(
       `INSERT INTO run_metrics (runId, taskId, engine, model, profileName, tokensUsed, usageBefore, usageAfter, linesAdded, linesDeleted, filesChanged, durationMs)
-       VALUES (?, 'proj-a/t-1', 'agy', 'gemini-3.8-flash-high', 'p1', NULL, 100, 90, 150, 20, 4, 1800000)`,
+       VALUES (?, 'proj-a/t-1', 'agy', 'gemini-4-hydrogen-high', 'p1', NULL, 100, 90, 150, 20, 4, 1800000)`,
     ).run(run1Id);
 
     // 3. Seed task 2 (done, codex engine with 120,000 tokens parsed, 1 review round)
@@ -465,13 +465,13 @@ describe('SavingsService and GET /api/savings integration', () => {
     const runId = 'run-diff-1';
     ctx.db.prepare(
       `INSERT INTO runs (id, taskId, engine, model, profileName, startedAt, endedAt, outcome)
-       VALUES (?, 'proj-git/task-diff', 'agy', 'gemini-3.8-flash-high', 'p1', '2026-10-15T10:00:00.000Z', '2026-10-15T10:30:00.000Z', 'done')`,
+       VALUES (?, 'proj-git/task-diff', 'agy', 'gemini-4-hydrogen-high', 'p1', '2026-10-15T10:00:00.000Z', '2026-10-15T10:30:00.000Z', 'done')`,
     ).run(runId);
 
     // Initial metrics had 0 lines
     ctx.db.prepare(
       `INSERT INTO run_metrics (runId, taskId, engine, model, profileName, tokensUsed, usageBefore, usageAfter, linesAdded, linesDeleted, filesChanged)
-       VALUES (?, 'proj-git/task-diff', 'agy', 'gemini-3.8-flash-high', 'p1', NULL, NULL, NULL, 0, 0, 0)`,
+       VALUES (?, 'proj-git/task-diff', 'agy', 'gemini-4-hydrogen-high', 'p1', NULL, NULL, NULL, 0, 0, 0)`,
     ).run(runId);
 
     // Call recalculateTaskLines
@@ -542,11 +542,11 @@ describe('SavingsService and GET /api/savings integration', () => {
     ).run();
     ctx.db.prepare(
       `INSERT INTO runs (id, taskId, engine, model, profileName)
-       VALUES ('run-bf-1', 'proj-bf/t-exist', 'agy', 'gemini-3.8-flash-high', 'p1')`,
+       VALUES ('run-bf-1', 'proj-bf/t-exist', 'agy', 'gemini-4-hydrogen-high', 'p1')`,
     ).run();
     ctx.db.prepare(
       `INSERT INTO run_metrics (runId, taskId, engine, model, profileName, linesAdded, linesDeleted, filesChanged)
-       VALUES ('run-bf-1', 'proj-bf/t-exist', 'agy', 'gemini-3.8-flash-high', 'p1', 0, 0, 0)`,
+       VALUES ('run-bf-1', 'proj-bf/t-exist', 'agy', 'gemini-4-hydrogen-high', 'p1', 0, 0, 0)`,
     ).run();
 
     // Task 2: branch does not exist, lines currently 50

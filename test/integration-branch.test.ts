@@ -623,7 +623,7 @@ describe('Integration branch and cross-project dependencies', () => {
     await ctx.service.retryParkedEscalations();
     const task = ctx.taskRepo.get('esc-auto/feat')!;
     expect(task.status).not.toBe('review');
-    expect(JSON.parse(task.modelChain!)[0]).toBe('claude-opus-4-6-thinking');
+    expect(JSON.parse(task.modelChain!)[0]).toBe('gemini-4-hydrogen-xhigh');
   });
 
   it('sends an escalated review back once on the strongest model when no auto brain is running', async () => {
@@ -640,7 +640,7 @@ describe('Integration branch and cross-project dependencies', () => {
     escalate();
     await vi.waitFor(() => expect(ctx.taskRepo.get(id)!.status).not.toBe('review'));
     const retried = ctx.taskRepo.get(id)!;
-    expect(JSON.parse(retried.modelChain!)).toEqual(['claude-opus-4-6-thinking', 'codex:gpt-5.6-luna']);
+    expect(JSON.parse(retried.modelChain!)).toEqual(['gemini-4-hydrogen-xhigh', 'codex:gpt-5.6-luna']);
     expect(retried.reviewerEscalated).toBe(0);
 
     // A second escalation is left for a person.

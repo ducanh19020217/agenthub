@@ -315,7 +315,7 @@ process.exit(0);
       const task = taskRepo.get('test-proj/bad-task')!;
 
       // Step 1: Start the task
-      await scheduler.startTask(task, 'gemini-3.8-flash-high', 'default');
+      await scheduler.startTask(task, 'gemini-4-hydrogen-high', 'default');
 
       // Wait for the fake worker process to complete
       for (let i = 0; i < 50; i++) {
@@ -470,7 +470,7 @@ process.exit(0);
       });
       const task = taskRepo.get('clean-proj/good-task')!;
 
-      await scheduler.startTask(task, 'gemini-3.8-flash-high', 'default');
+      await scheduler.startTask(task, 'gemini-4-hydrogen-high', 'default');
       for (let i = 0; i < 50; i++) {
         await new Promise((resolve) => setTimeout(resolve, 100));
         scheduler.tick();

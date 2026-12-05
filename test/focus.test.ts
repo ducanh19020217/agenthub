@@ -375,12 +375,12 @@ describe('Project Focus Mode (agenthub/p-project-priority)', () => {
 
     // Autocheck results cho cả 2 task
     ctx.db.prepare('INSERT INTO runs (id, taskId, engine, model, profileName) VALUES (?, ?, ?, ?, ?)')
-      .run('run-chk-x', 'proj-x/t-rev', 'agy', 'gemini-3.8-flash', 'p1');
+      .run('run-chk-x', 'proj-x/t-rev', 'agy', 'gemini-4-hydrogen', 'p1');
     ctx.db.prepare('INSERT INTO check_results (taskId, runId, name, ok, exitCode, durationMs, outputTail) VALUES (?, ?, ?, ?, ?, ?, ?)')
       .run('proj-x/t-rev', 'run-chk-x', 'test', 1, 0, 10, 'OK');
 
     ctx.db.prepare('INSERT INTO runs (id, taskId, engine, model, profileName) VALUES (?, ?, ?, ?, ?)')
-      .run('run-chk-y', 'proj-y/t-rev', 'agy', 'gemini-3.8-flash', 'p1');
+      .run('run-chk-y', 'proj-y/t-rev', 'agy', 'gemini-4-hydrogen', 'p1');
     ctx.db.prepare('INSERT INTO check_results (taskId, runId, name, ok, exitCode, durationMs, outputTail) VALUES (?, ?, ?, ?, ?, ?, ?)')
       .run('proj-y/t-rev', 'run-chk-y', 'test', 1, 0, 10, 'OK');
 
@@ -424,7 +424,7 @@ describe('Project Focus Mode (agenthub/p-project-priority)', () => {
       id: runId,
       taskId: 'proj-y/dead-task',
       engine: 'agy',
-      model: 'gemini-3.8-flash',
+      model: 'gemini-4-hydrogen',
       profileName: 'p1',
       logPath: path.join(tmpDir, 'dead.log'),
     });

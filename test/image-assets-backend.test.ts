@@ -155,8 +155,8 @@ describe('image model options and quota families', () => {
     expect(quota.isExhausted('agy-a', 'gemini')).toBe(false);
     expect(eventRepo.getByTask('game/asset').some((event) => event.type === 'task.failover')).toBe(true);
     expect(internal.findModelProfilePair(asset)).toEqual({ model: config.imageModelChain[0], profileName: 'agy-b' });
-    const codeTask = { ...asset, id: 'game/code', kind: 'code', modelChain: JSON.stringify(['gemini-3.8-flash-high']) };
-    expect(internal.findModelProfilePair(codeTask)).toEqual({ model: 'gemini-3.8-flash-high', profileName: 'agy-a' });
+    const codeTask = { ...asset, id: 'game/code', kind: 'code', modelChain: JSON.stringify(['gemini-4-hydrogen-high']) };
+    expect(internal.findModelProfilePair(codeTask)).toEqual({ model: 'gemini-4-hydrogen-high', profileName: 'agy-a' });
 
     await triggerQuotaRun(2, 'agy-b', config.imageModelChain[0], new AgyEngine('/mock/agy'));
     expect(internal.findModelProfilePair(asset)).toEqual({ model: config.imageModelChain[1], profileName: 'codex-c' });
@@ -177,12 +177,12 @@ describe('image model options and quota families', () => {
   it('charges a text-quota error during an image run to the worker text family, and skips accounts out of worker quota', () => {
     expect(assetWorkerTextFamily('image:agy:gemini-nano-banana-2.1')).toBe('gemini');
     expect(assetWorkerTextFamily('image:codex:gpt-image')).toBe('codex');
-    expect(assetWorkerTextFamily('gemini-3.8-flash-high')).toBeNull();
+    expect(assetWorkerTextFamily('gemini-4-hydrogen-high')).toBeNull();
     expect(quotaFamilyForRun('image:agy:gemini-nano-banana-2.1', 'out\nRESOURCE_EXHAUSTED 429: exhausted your quota\n')).toBe('gemini');
     expect(quotaFamilyForRun('image:agy:gemini-nano-banana-2.1', 'out\nimage generation limit reached\n')).toBe('image-agy');
     expect(quotaFamilyForRun('image:codex:gpt-image', 'You have hit your usage limit\n')).toBe('codex');
     expect(quotaFamilyForRun('image:codex:gpt-image', 'rate limit on image generation\n')).toBe('image-codex');
-    expect(quotaFamilyForRun('gemini-3.8-flash-high', 'image limit\n')).toBe('gemini');
+    expect(quotaFamilyForRun('gemini-4-hydrogen-high', 'image limit\n')).toBe('gemini');
 
     const dir = tempDir('agenthub-image-worker-quota-');
     const { db, profileRepo, projectRepo, quotaMarkRepo } = makeRepos(dir);

@@ -111,7 +111,7 @@ describe('settings.worktree.install option', () => {
     const scheduler = new Scheduler(config, taskRepo, runRepo, eventRepo, projectRepo, profileRepo, quotaMarkRepo, engines, undefined, undefined, db);
 
     const task = taskRepo.get('proj-skip/task-1')!;
-    await scheduler.startTask(task, 'gemini-3.8-flash-high', 'p1');
+    await scheduler.startTask(task, 'gemini-4-hydrogen-high', 'p1');
 
     // Scheduler startTask should NOT call ensureWorktreeNodeModules for install=skip
     expect(spy).not.toHaveBeenCalled();
@@ -148,7 +148,7 @@ describe('settings.worktree.install option', () => {
 
     const schedulerAuto = new Scheduler(config, taskRepo, runRepo, eventRepo, projectRepo, profileRepo, quotaMarkRepo, engines, undefined, undefined, db);
     const taskAuto = taskRepo.get('proj-auto/task-2')!;
-    await schedulerAuto.startTask(taskAuto, 'gemini-3.8-flash-high', 'p1');
+    await schedulerAuto.startTask(taskAuto, 'gemini-4-hydrogen-high', 'p1');
 
     // Scheduler startTask SHOULD call ensureWorktreeNodeModules
     expect(spy).toHaveBeenCalled();
@@ -203,7 +203,7 @@ describe('settings.worktree.install option', () => {
     });
 
     const task = taskRepo.get('proj-fail/task-fail')!;
-    await scheduler.startTask(task, 'gemini-3.8-flash-high', 'p1');
+    await scheduler.startTask(task, 'gemini-4-hydrogen-high', 'p1');
 
     // 1. Task must NOT be failed; it must be running
     const updatedTask = taskRepo.get('proj-fail/task-fail')!;
@@ -340,7 +340,7 @@ describe('settings.worktree.install option', () => {
       const scheduler = new Scheduler(config, taskRepo, runRepo, eventRepo, projectRepo, profileRepo, quotaMarkRepo, engines, undefined, undefined, db);
 
       const task = taskRepo.get('proj-worker/task-worker')!;
-      await scheduler.startTask(task, 'gemini-3.8-flash-high', 'p1');
+      await scheduler.startTask(task, 'gemini-4-hydrogen-high', 'p1');
 
       // Scheduler không được gọi ensureWorktreeNodeModules
       expect(spy).not.toHaveBeenCalled();
@@ -407,7 +407,7 @@ describe('settings.worktree.install option', () => {
       const scheduler = new Scheduler(config, taskRepo, runRepo, eventRepo, projectRepo, profileRepo, quotaMarkRepo, engines, undefined, undefined, db);
 
       const task = taskRepo.get('proj-no-lock/task-1')!;
-      await scheduler.startTask(task, 'gemini-3.8-flash-high', 'p1');
+      await scheduler.startTask(task, 'gemini-4-hydrogen-high', 'p1');
 
       // Không có lockfile nên ensureWorktreeNodeModules không được gọi
       expect(spy).not.toHaveBeenCalled();
@@ -450,7 +450,7 @@ describe('settings.worktree.install option', () => {
       const scheduler = new Scheduler(config, taskRepo, runRepo, eventRepo, projectRepo, profileRepo, quotaMarkRepo, engines, undefined, undefined, db);
 
       const task = taskRepo.get('proj-install-err/task-1')!;
-      await scheduler.startTask(task, 'gemini-3.8-flash-high', 'p1');
+      await scheduler.startTask(task, 'gemini-4-hydrogen-high', 'p1');
 
       // Engine được gọi với prompt báo node_modules chưa có
       expect(spawnSpy).toHaveBeenCalledTimes(1);

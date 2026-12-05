@@ -272,3 +272,7 @@ AgentHub is free and open-source software licensed under the **[GNU Affero Gener
 - **Commercial Licensing (Dual Licensing)**: If your organization wishes to embed or distribute AgentHub without being bound by the copyleft provisions of the AGPLv3, commercial licenses are available. Please contact the project author for commercial licensing inquiries.
 
 Copyright (C) 2026 ducanh19020217 / AgentHub contributors.
+
+## Image assets
+
+Projects can enable image asset generation in project settings and create `kind: "asset"` tasks. Assets use the normal task scheduler and profile locks, with separate image quota families and an image model chain. Generated files are validated and must stay under the configured output directory before review can approve the task.

@@ -5,7 +5,6 @@ import path from 'node:path';
 import { promisify } from 'node:util';
 import { ProfileRow } from '../db/index.js';
 import { applyIsolatedAgyEnv, findAgyBin } from '../agy.js';
-import { readCodexAccessToken } from '../quota/codex-api.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -133,83 +132,29 @@ export function parseCodexModelsData(raw: unknown): DiscoveredModelItem[] {
   return result;
 }
 
+/**
+ * Codex models come only from the CLI's own `models_cache.json`, which Codex
+ * refreshes on every run and which marks internal models `visibility: hide`.
+ * The ChatGPT `/backend-api/models` list is NOT used: it is the ChatGPT app's
+ * catalogue (thinking/instant variants, `-wm` slugs, `research`, `auto`...),
+ * most of which `codex exec -m` cannot run. `force` simply re-reads the file.
+ */
 export async function discoverCodexModels(
   profile: ProfileRow,
-  options?: { force?: boolean; fetchApi?: boolean; customHome?: string; fetchFn?: typeof fetch },
+  options?: { force?: boolean; customHome?: string },
 ): Promise<DiscoveredModelItem[]> {
   const codexDir = options?.customHome || (
     profile.kind === 'isolated' && profile.home
       ? profile.home
       : path.join(profile.home || os.homedir(), '.codex')
   );
-
-  const isForce = Boolean(options?.force || options?.fetchApi);
   const cacheFile = path.join(codexDir, 'models_cache.json');
-
-  // 1. Try reading `models_cache.json` from the profile's codex directory if not forced
-  if (!isForce && fs.existsSync(cacheFile)) {
-    try {
-      const content = JSON.parse(fs.readFileSync(cacheFile, 'utf8'));
-      const parsed = parseCodexModelsData(content);
-      if (parsed.length > 0) return parsed;
-    } catch {
-      // cache unreadable or invalid, fall through
-    }
+  if (!fs.existsSync(cacheFile)) {
+    throw new Error('Codex models_cache.json not found; run Codex once with this account to create it');
   }
-
-  // 2. If no cache or forced API fetch, call ChatGPT/Codex models endpoint
-  if (process.env.VITEST && !options?.fetchFn) {
-    return DEFAULT_CODEX_DISCOVERED_MODELS;
-  }
-
-  const tokenRes = readCodexAccessToken(codexDir);
-  if ('skip' in tokenRes) {
-    if (fs.existsSync(cacheFile)) {
-      try {
-        const content = JSON.parse(fs.readFileSync(cacheFile, 'utf8'));
-        const parsed = parseCodexModelsData(content);
-        if (parsed.length > 0) return parsed;
-      } catch {
-        // ignore fallback errors
-      }
-    }
-    throw new Error(`Codex credentials unavailable: ${tokenRes.skip}`);
-  }
-
-  const doFetch = options?.fetchFn || fetch;
-  try {
-    const res = await doFetch('https://chatgpt.com/backend-api/models', {
-      method: 'GET',
-      headers: {
-        Authorization: `Bearer ${tokenRes.accessToken}`,
-        Accept: 'application/json',
-        ...(tokenRes.accountId ? { 'ChatGPT-Account-Id': tokenRes.accountId } : {}),
-      },
-      signal: AbortSignal.timeout(10_000),
-    });
-
-    if (!res.ok) {
-      throw new Error(`Codex API request failed: HTTP ${res.status}`);
-    }
-
-    const data = await res.json();
-    const parsed = parseCodexModelsData(data);
-    if (parsed.length === 0) {
-      throw new Error('No valid codex models found in API response');
-    }
-    return parsed;
-  } catch (err) {
-    if (fs.existsSync(cacheFile)) {
-      try {
-        const content = JSON.parse(fs.readFileSync(cacheFile, 'utf8'));
-        const parsed = parseCodexModelsData(content);
-        if (parsed.length > 0) return parsed;
-      } catch {
-        // ignore fallback errors
-      }
-    }
-    throw err;
-  }
+  const parsed = parseCodexModelsData(JSON.parse(fs.readFileSync(cacheFile, 'utf8')));
+  if (parsed.length === 0) throw new Error('No visible models in Codex models_cache.json');
+  return parsed;
 }
 
 /**

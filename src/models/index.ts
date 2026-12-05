@@ -82,11 +82,7 @@ export class ModelDiscoveryService {
           execFileFn: this.options?.execFileFn,
         });
       } else if (profile.engine === 'codex') {
-        items = await discoverCodexModels(profile, {
-          force,
-          fetchApi: force,
-          fetchFn: this.options?.fetchFn,
-        });
+        items = await discoverCodexModels(profile, { force });
       } else if (profile.engine === 'claude') {
         items = await discoverClaudeModels(profile);
       }

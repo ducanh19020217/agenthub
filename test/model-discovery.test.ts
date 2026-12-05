@@ -201,84 +201,33 @@ describe('Engine Model Discovery with Fixtures', () => {
     expect(models.map((m) => m.id)).toEqual(['codex:gpt-6-astra', 'codex:gpt-5.6-luna']);
   });
 
-  it('discoverCodexModels calls models endpoint if models_cache.json is missing and token is present', async () => {
-    const codexHome = path.join(tmpDir, 'codex-home-api');
-    fs.mkdirSync(codexHome, { recursive: true });
-
-    // Write auth.json
-    fs.writeFileSync(
-      path.join(codexHome, 'auth.json'),
-      JSON.stringify({ tokens: { access_token: 'fake-access-token', account_id: 'acc-123' } }),
-      'utf8',
-    );
-
-    const profile: ProfileRow = {
-      name: 'codex-api-test',
-      engine: 'codex',
-      kind: 'isolated',
-      home: codexHome,
-      enabled: 1,
-      email: 'codex@example.com',
-    };
-
-    const mockFetch = vi.fn().mockResolvedValue({
-      ok: true,
-      json: async () => ({
-        models: [
-          { slug: 'gpt-6.1-sol', display_name: 'GPT-6.1-Sol', visibility: 'list' },
-        ],
-      }),
-    });
-
-    const models = await discoverCodexModels(profile, { fetchFn: mockFetch as unknown as typeof fetch });
-    expect(mockFetch).toHaveBeenCalledTimes(1);
-    expect(models).toHaveLength(1);
-    expect(models[0].id).toBe('codex:gpt-6.1-sol');
-  });
-
-  it('discoverCodexModels with force=true bypasses models_cache.json and fetches fresh models via API', async () => {
+  it('discoverCodexModels never calls the ChatGPT models API, even when forced, and hides internal models', async () => {
     const codexHome = path.join(tmpDir, 'codex-home-force');
     fs.mkdirSync(codexHome, { recursive: true });
+    fs.writeFileSync(path.join(codexHome, 'models_cache.json'), JSON.stringify({
+      models: [
+        { slug: 'gpt-6.2-sol', display_name: 'GPT-6.2-Sol', visibility: 'list' },
+        { slug: 'gpt-reserve', display_name: 'Reserve', visibility: 'hide' },
+        { slug: 'gpt-5.6-luna', display_name: 'GPT-5.6-Luna', visibility: 'list' },
+      ],
+    }), 'utf8');
+    fs.writeFileSync(path.join(codexHome, 'auth.json'), JSON.stringify({ tokens: { access_token: 'fake', account_id: 'acc' } }), 'utf8');
+    const profile: ProfileRow = { name: 'codex-force-test', engine: 'codex', kind: 'isolated', home: codexHome, enabled: 1, email: 'codex@example.com' };
+    const fetchSpy = vi.spyOn(globalThis, 'fetch');
+    try {
+      const models = await discoverCodexModels(profile, { force: true });
+      expect(models.map((m) => m.id)).toEqual(['codex:gpt-6.2-sol', 'codex:gpt-5.6-luna']);
+      expect(fetchSpy).not.toHaveBeenCalled();
+    } finally {
+      fetchSpy.mockRestore();
+    }
+  });
 
-    // Write models_cache.json with stale models
-    fs.writeFileSync(
-      path.join(codexHome, 'models_cache.json'),
-      JSON.stringify({
-        models: [{ slug: 'gpt-5.6-luna', display_name: 'Stale Model' }],
-      }),
-      'utf8',
-    );
-
-    // Write auth.json
-    fs.writeFileSync(
-      path.join(codexHome, 'auth.json'),
-      JSON.stringify({ tokens: { access_token: 'fake-access-token', account_id: 'acc-123' } }),
-      'utf8',
-    );
-
-    const profile: ProfileRow = {
-      name: 'codex-force-test',
-      engine: 'codex',
-      kind: 'isolated',
-      home: codexHome,
-      enabled: 1,
-      email: 'codex@example.com',
-    };
-
-    const mockFetch = vi.fn().mockResolvedValue({
-      ok: true,
-      json: async () => ({
-        models: [
-          { slug: 'gpt-6.2-nova', display_name: 'Fresh GPT-6.2 Nova', visibility: 'list' },
-        ],
-      }),
-    });
-
-    const models = await discoverCodexModels(profile, { force: true, fetchFn: mockFetch as unknown as typeof fetch });
-    expect(mockFetch).toHaveBeenCalledTimes(1);
-    expect(models).toHaveLength(1);
-    expect(models[0].id).toBe('codex:gpt-6.2-nova');
-    expect(models[0].name).toBe('Fresh GPT-6.2 Nova');
+  it('discoverCodexModels fails (so callers keep cached/default models) when models_cache.json is missing', async () => {
+    const codexHome = path.join(tmpDir, 'codex-home-missing');
+    fs.mkdirSync(codexHome, { recursive: true });
+    const profile: ProfileRow = { name: 'codex-missing', engine: 'codex', kind: 'isolated', home: codexHome, enabled: 1, email: null };
+    await expect(discoverCodexModels(profile)).rejects.toThrow(/models_cache\.json/);
   });
 
   it('discoverClaudeModels finds cache/model-catalog JSON and merges with base aliases', async () => {

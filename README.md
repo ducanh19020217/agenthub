@@ -275,4 +275,4 @@ Copyright (C) 2026 ducanh19020217 / AgentHub contributors.
 
 ## Image assets
 
-Projects can enable image asset generation in project settings and create `kind: "asset"` tasks. Assets use the normal task scheduler and profile locks, with separate image quota families and an image model chain. Generated files are validated and must stay under the configured output directory before review can approve the task.
+Projects can enable image asset generation in project settings and create `kind: "asset"` tasks. Project settings hold the output directory, optional shared art direction, and ordered image source chain. Set image size and format on each task with `assetSize` / `assetFormat` (or CLI `--size` / `--format`). Assets use the normal scheduler and profile locks, with separate image quota families. Generated files are validated and must stay under the configured output directory before review can approve the task.

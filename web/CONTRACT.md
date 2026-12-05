@@ -22,7 +22,7 @@ Tài liệu này ghi nhận kết quả rà soát, đối chiếu và đồng b�
 | `POST /api/profiles/:name/quota` | Gửi: `{ family: string, seconds?: number }`<br>Nhận: `{ ok: boolean }` | Body `{ family: string, seconds?: number, reason?: string }`. Trả về `{ ok: true }`. | Thêm `reason?: string` vào type input. |
 | `DELETE /api/profiles/:name/quota` | Gửi query `?family=...`<br>Nhận: `{ ok: boolean }` | Query hoặc body `family`. Trả về `{ ok: true }`. Lỗi: 400 (thiếu family). | Khớp hoàn toàn. |
 | `GET /api/tasks` | Gửi: query `project`, `status`<br>Nhận: `Task[]` | Query `project`, `status`. Trả về `TaskRow[]`. Trường `dependsOn` dạng JSON string (`"[]"`), `modelChain` dạng JSON string hoặc null. | Khớp hoàn toàn. Type `Task` hỗ trợ `dependsOn` dạng `string \| string[]`. |
-| `POST /api/tasks` | Gửi: `{ project, slug, title, body?, level, dependsOn?, start? }`<br>Nhận: `Task` (201) | Body `CreateTaskSchema` (`project, slug, title, body?, level, dependsOn?, baseRef?, branch?, modelChain?, start?`). Trả về `TaskRow` (201). | Khớp hoàn toàn. |
+| `POST /api/tasks` | Gửi: `{ project, slug, title, body?, level, dependsOn?, start? }`<br>Nhận: `Task` (201) | Body `CreateTaskSchema` (`project, slug, title, body?, level, kind?, assetSize?, assetFormat?, dependsOn?, baseRef?, branch?, modelChain?, start?`). `assetSize` (`WxH`) / `assetFormat` (`png`, `jpg`, `webp`) chỉ dùng với `kind: "asset"`; server chèn yêu cầu ảnh vào body task. Trả về `TaskRow` (201). | Khớp hoàn toàn. |
 | `GET /api/tasks/:id` | Nhận: `TaskDetail` với trường `gitCommits?: string[]` | Nhận `:id` dạng `project~slug` hoặc `project/slug`. Trả về task kèm `runs`, `reviews`, `doneContent`, `blockedContent`, `commits: string[]`, `worktreePath`. | Đổi tên trường `gitCommits` thành `commits` trong type `TaskDetail`, trang `TaskDetailPage` và fixture mock. |
 | `POST /api/tasks/:id/start` | Nhận: `{ ok: boolean }` | Trả về `TaskRow` (toàn bộ object task sau khi cập nhật status `queued`). | Sửa client trả về `Task`, sửa fixture mock trả về task object thay vì `{ ok: true }`. |
 | `POST /api/tasks/:id/cancel` | Nhận: `{ ok: boolean }` | Trả về `TaskRow` (toàn bộ object task sau khi cập nhật status `cancelled`). | Sửa client trả về `Task`, sửa fixture mock trả về task object thay vì `{ ok: true }`. |
@@ -102,9 +102,9 @@ Sau khi đối chiếu với `docs/PLAN.md` (mục 3.7) và thực tế frontend
 
 ## 5. Hợp đồng tạo tài sản ảnh
 
-- `GET /api/models` vẫn giữ `models[]` chỉ gồm model văn bản và bổ sung `capability`, `imageModels` (chỉ model ảnh khả dụng từ profile agy/codex), cùng `imageSupport { available, reason, profiles }`.
-- `GET /api/projects/:id/effective-config` bổ sung `assets`, gồm các giá trị hiệu lực và `source` (`global`, `department`, `project`) cho cấu hình tạo ảnh.
-- `projects.settings.assets` lưu cấu hình riêng dự án: `enabled`, `outputDir`, `size`, `format`, `stylePrompt`, `modelChain`, `allowedProfiles`. Chuỗi model rỗng kế thừa cấu hình chung; danh sách profile rỗng cho phép mọi profile.
+- `GET /api/models` vẫn giữ `models[]` chỉ gồm model văn bản và bổ sung `capability`, `imageModels` (mỗi mục có `displayName` và `name` bằng tên hiển thị, `profiles`, `available`), `imageSupport { available, reason, profiles }`, cùng `defaultImageModelChain` (chuỗi image chain mặc định đang dùng).
+- `GET /api/projects/:id/effective-config` bổ sung `assets`, gồm các giá trị hiệu lực và `source` (`global` hoặc `project`) cho cấu hình tạo ảnh.
+- `projects.settings.assets` lưu cấu hình riêng dự án: `enabled`, `outputDir`, `stylePrompt` (hướng nghệ thuật chung tùy chọn), `modelChain`, `allowedProfiles`. Kích thước và định dạng thuộc task. Chuỗi model rỗng kế thừa cấu hình chung; danh sách profile rỗng cho phép mọi profile.
 - `/api/config` hỗ trợ `imageModelChain` và `imageQuotaResetSeconds`.
 - Tạo task nhận `kind: 'code' | 'asset'` (mặc định `code`). Asset chỉ nhận ID model ảnh, yêu cầu assets bật trong dự án; task trả về có `kind`.
 - Quota marks `image-agy` và `image-codex` là quota ảnh.

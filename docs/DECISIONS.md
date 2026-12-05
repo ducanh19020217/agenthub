@@ -625,3 +625,10 @@
 - **Kiểm chứng ngày 2026-12-05**: `agy models` chỉ liệt kê `gemini-4-hydrogen-high`, `gemini-4-hydrogen-xhigh`, `gemini-4-hydrogen-medium`, `gemini-4-hydrogen-low`. `gemini-3.8-flash-high` không chạy được. Các model `gemini-3.8-flash-{high,medium,low}`, `claude-sonnet-4-6`, `claude-opus-4-6-thinking`, `gpt-oss-120b-medium` không còn là model agy hợp lệ. `codex:gpt-5.6-luna` vẫn hoạt động; không đổi model/default hay logic khám phá Codex.
 - **Thay thế**: high → `gemini-4-hydrogen-high`, medium → `gemini-4-hydrogen-medium`, low → `gemini-4-hydrogen-low`; model escalation/arbiter mạnh nhất `claude-opus-4-6-thinking` → `gemini-4-hydrogen-xhigh`. Gỡ Sonnet và GPT-OSS khỏi danh sách model agy đã biết; danh sách còn đúng bốn model Hydrogen.
 - **Chuỗi model cũ**: scheduler loại các model không biết/không còn khả dụng. Nếu `modelChain` của task không còn model dùng được, scheduler dùng chuỗi mặc định theo level. Nếu cấu hình mặc định đã lưu cũng không dùng được, scheduler dùng mặc định text hiện tại trong code. Việc đọc/parse chuỗi lưu cũ có xử lý lỗi, nên không làm hỏng kiểm tra hoặc lập lịch task.
+
+## DEC-040: Đơn giản hóa cấu hình image asset
+
+- **Kích thước và định dạng**: `size` và `format` là yêu cầu của từng asset task (`assetSize`, `assetFormat`), không phải cấu hình của project. Backend thêm các yêu cầu này vào đề bài task; project settings cũ vẫn tải được và các khóa cũ bị bỏ qua.
+- **Art direction**: `assets.stylePrompt` là tùy chọn và chỉ mô tả hướng nghệ thuật chung của project, áp dụng cho mọi ảnh để giữ tính nhất quán.
+- **Nguồn ảnh**: danh sách nguồn có thứ tự gồm `image:agy:gemini-nano-banana-2.1` rồi `image:codex:gpt-image`. Chỉ giữ một nguồn cho mỗi engine vì agy không cho chọn image model, nên hai id agy trước đây là cùng một nguồn thực tế.
+- **Giao diện**: model options cung cấp tên hiển thị thân thiện và giữ nguyên thứ tự nguồn để người dùng chọn thứ tự ưu tiên.

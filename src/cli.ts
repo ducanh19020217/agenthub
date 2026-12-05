@@ -1315,6 +1315,8 @@ async function cmdTask(
       const title = getArg(extraArgs, '--title') || slug;
       const level = getArg(extraArgs, '--level') || 'easy';
       const kind = getArg(extraArgs, '--kind') || 'code';
+      const assetSize = getArg(extraArgs, '--size');
+      const assetFormat = getArg(extraArgs, '--format');
       const bodyFile = getArg(extraArgs, '--body-file');
       const depends = getArg(extraArgs, '--depends');
       const shouldStart = extraArgs.includes('--start');
@@ -1328,6 +1330,9 @@ async function cmdTask(
       const taskId = `${projectId}/${slug}`;
       const dependsOn = depends ? depends.split(',').map((d) => d.trim()) : [];
       if (kind !== 'code' && kind !== 'asset') throw new Error('--kind phải là code hoặc asset');
+      if ((assetSize || assetFormat) && kind !== 'asset') throw new Error('--size và --format chỉ dùng với --kind asset');
+      if (assetSize && !/^\d{1,5}x\d{1,5}$/.test(assetSize)) throw new Error('--size phải có dạng WxH, ví dụ 1024x1024');
+      if (assetFormat && !['png', 'jpg', 'webp'].includes(assetFormat)) throw new Error('--format phải là png, jpg hoặc webp');
       const project = ctx.projectRepo.get(projectId);
       if (!project) throw new Error(`Project "${projectId}" không tồn tại`);
       const assets = projectSettings(project).assets;
@@ -1338,6 +1343,13 @@ async function cmdTask(
         : kind === 'asset' ? (assets.modelChain.length ? assets.modelChain : config.imageModelChain) : undefined;
       if (modelChain?.some((model) => kind === 'asset' ? (!isImageModel(model) || !isKnownModel(model)) : isImageModel(model))) {
         throw new Error('modelChain không phù hợp với --kind.');
+      }
+      if (assetSize || assetFormat) {
+        const requirementLines = [
+          ...(assetSize ? [`- Kích thước: ${assetSize}`] : []),
+          ...(assetFormat ? [`- Định dạng: ${assetFormat}`] : []),
+        ];
+        body += `\n\n## Yêu cầu ảnh\n${requirementLines.join('\n')}`;
       }
 
       ctx.taskRepo.insert({

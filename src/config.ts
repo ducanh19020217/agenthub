@@ -578,7 +578,7 @@ export const DEFAULT_MODEL_CHAINS = {
   hard: ['codex:gpt-5.6-luna', 'gemini-4-hydrogen-high'],
   easy: ['gemini-4-hydrogen-medium', 'codex:gpt-5.6-luna'],
 };
-export const DEFAULT_IMAGE_MODEL_CHAIN = ['image:agy:gemini-nano-banana-2.1', 'image:agy:gemini-2.5-flash-image', 'image:codex:gpt-image'];
+export const DEFAULT_IMAGE_MODEL_CHAIN = ['image:agy:gemini-nano-banana-2.1', 'image:codex:gpt-image'];
 
 export function saveConfig(
   hubHome: string,
@@ -1452,9 +1452,13 @@ export function loadConfig(overrideHome?: string): AgentHubConfig {
       hard: (userConfig as Record<string, unknown>).modelChainHard as string[] || [...DEFAULT_MODEL_CHAINS.hard],
       easy: (userConfig as Record<string, unknown>).modelChainEasy as string[] || [...DEFAULT_MODEL_CHAINS.easy],
     },
-    imageModelChain: Array.isArray((userConfig as Record<string, unknown>).imageModelChain)
-      ? (userConfig as Record<string, unknown>).imageModelChain as string[]
-      : [...DEFAULT_IMAGE_MODEL_CHAIN],
+    imageModelChain: (() => {
+      const storedChain = (userConfig as Record<string, unknown>).imageModelChain;
+      const filtered = Array.isArray(storedChain)
+        ? storedChain.filter((model): model is string => typeof model === 'string' && DEFAULT_IMAGE_MODEL_CHAIN.includes(model))
+        : [];
+      return filtered.length ? filtered : [...DEFAULT_IMAGE_MODEL_CHAIN];
+    })(),
     imageQuotaResetSeconds: typeof (userConfig as Record<string, unknown>).imageQuotaResetSeconds === 'number'
       ? (userConfig as Record<string, unknown>).imageQuotaResetSeconds as number
       : 3600,

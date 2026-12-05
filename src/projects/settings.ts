@@ -2,6 +2,7 @@ import path from 'node:path';
 import { z } from 'zod';
 import { isSafeProjectRelativePath } from './paths.js';
 import { ReviewerFallbackSchema, ReviewerOrderSchema } from '../reviewer-config.js';
+import { KNOWN_IMAGE_MODELS } from '../quota/index.js';
 
 /**
  * Per-project behaviour switches, stored as JSON in `projects.settings`.
@@ -107,8 +108,6 @@ export const ProjectSettingsSchema = z.object({
   assets: z.object({
     enabled: z.boolean().default(false),
     outputDir: z.string().min(1).refine(isSafeProjectRelativePath, 'phải là đường dẫn tương đối an toàn trong project').default('assets/generated'),
-    size: z.string().regex(/^\d{2,5}x\d{2,5}$/, 'Kích thước phải có dạng WxH').default('1024x1024'),
-    format: z.enum(['png', 'jpg', 'webp']).default('png'),
     stylePrompt: z.string().max(2000).default(''),
     modelChain: z.array(z.string().regex(/^image:(agy|codex):[^\s:][^\s]*$/)).default([]),
     allowedProfiles: z.array(z.string().min(1)).default([]),
@@ -200,8 +199,6 @@ export const ProjectSettingsInputSchema = z.object({
   assets: z.object({
     enabled: z.boolean().optional(),
     outputDir: z.string().min(1).refine(isSafeProjectRelativePath, 'phải là đường dẫn tương đối an toàn trong project').optional(),
-    size: z.string().regex(/^\d{2,5}x\d{2,5}$/, 'Kích thước phải có dạng WxH').optional(),
-    format: z.enum(['png', 'jpg', 'webp']).optional(),
     stylePrompt: z.string().max(2000).optional(),
     modelChain: z.array(z.string().regex(/^image:(agy|codex):[^\s:][^\s]*$/)).optional(),
     allowedProfiles: z.array(z.string().min(1)).optional(),
@@ -250,6 +247,9 @@ export function parseProjectSettings(raw: string | null | undefined): ProjectSet
     const result = ProjectSettingsSchema.safeParse(JSON.parse(raw));
     if (!result.success) return DEFAULT_PROJECT_SETTINGS;
     const parsed = result.data;
+    // Old settings are intentionally tolerant: Zod strips removed fields, and
+    // image ids retired from the supported source list are ignored on read.
+    parsed.assets.modelChain = parsed.assets.modelChain.filter((model) => KNOWN_IMAGE_MODELS.has(model));
     const effectiveAutoMerge = Boolean(parsed.review?.autoMerge || parsed.integration?.autoMerge);
     parsed.review.autoMerge = effectiveAutoMerge;
     parsed.integration.autoMerge = effectiveAutoMerge;

@@ -80,6 +80,10 @@ export const PROTOCOL_PROMPT_PREFIX = `Đọc \`.agenthub/task.md\` và thực h
 
 export const PROTOCOL_PROMPT_SUFFIX = `KHÔNG chạy test/lệnh ở chế độ nền (background) rồi chờ: luôn chạy trực tiếp (foreground) và bọc \`timeout 300\`; test dùng \`--run\`, không watch. KHÔNG sửa file ngoài phạm vi task. Khi xong tạo \`.agenthub/DONE\` (tóm tắt, kết quả lint/test, việc còn thiếu); nếu bị chặn tạo \`.agenthub/BLOCKED\` (lý do). Chỉ tạo marker ở bước cuối.`;
 
+export function buildAssetWorkerPrompt(body: string, outputDir: string, stylePrompt: string): string {
+  return `${body}\n\n## Image asset generation\nUse the engine's image generation tool to create the requested image asset(s). Follow the task description for requested size and format. If either is unspecified, choose a sensible size for the image's intended use and use PNG unless another suitable format is clear from the task. Project-wide art direction (apply to every image to keep assets consistent): ${stylePrompt || '(none supplied)'}. Save all generated files under \`${outputDir}\` in this worktree, creating subdirectories if needed. Use descriptive kebab-case filenames. Do not modify code or other files. Then commit the image files using the repository's normal commit protocol.`;
+}
+
 export type NodeModulesPreparationResult =
   | 'prepared'
   | 'success'
@@ -4886,7 +4890,7 @@ export class Scheduler {
       const assets = projectSettings(project).assets;
       const outputDir = path.join(worktreePath, assets.outputDir);
       fs.mkdirSync(outputDir, { recursive: true });
-      workerTaskBody += `\n\n## Image asset generation\nUse the engine's image generation tool to create the requested image asset(s). Requested size: ${assets.size}; format: ${assets.format}. Style prompt: ${assets.stylePrompt || '(none supplied)'}. Save all generated files under \`${assets.outputDir}\` in this worktree, creating subdirectories if needed. Use descriptive kebab-case filenames. Do not modify code or other files. Then commit the image files using the repository's normal commit protocol.`;
+      workerTaskBody = buildAssetWorkerPrompt(workerTaskBody, assets.outputDir, assets.stylePrompt);
     }
     if (task.resume) {
       prompt += '\n\nTask đã làm dở – kiểm tra git log/status rồi làm tiếp, không làm lại.';

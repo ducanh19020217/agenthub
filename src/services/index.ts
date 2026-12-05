@@ -66,7 +66,7 @@ import { ProfileService as CoreProfileService, accountKey, isProfileLoggedIn, ex
 import { Scheduler } from '../scheduler/index.js';
 import { CodexEngine } from '../engines/index.js';
 import { hasClaudeQuotaAvailable, QuotaUsageService } from '../quota/usage.js';
-import { getModelEngine, isImageModel, KNOWN_IMAGE_MODELS, QuotaService } from '../quota/index.js';
+import { getModelEngine, isImageModel, KNOWN_IMAGE_MODELS, IMAGE_MODEL_DISPLAY_NAMES, QuotaService } from '../quota/index.js';
 import { DEFAULT_IMAGE_MODEL_CHAIN } from '../config.js';
 import { ProfileLockService } from '../profiles/locks.js';
 import { CheckRunner } from '../checks.js';
@@ -445,6 +445,8 @@ export const CreateTaskSchema = z.object({
   body: z.string().optional(),
   level: z.enum(['easy', 'hard']).default('easy'),
   kind: z.enum(['code', 'asset']).default('code'),
+  assetSize: z.string().regex(/^\d{1,5}x\d{1,5}$/).optional(),
+  assetFormat: z.enum(['png', 'jpg', 'webp']).optional(),
   dependsOn: z.array(z.string()).optional(),
   baseRef: z.string().optional(),
   branch: z.string().optional(),
@@ -457,10 +459,26 @@ export const CreateTaskSchema = z.object({
   goal: z.string().optional(),
   createTicket: z.object({ sourceId: z.string().min(1).optional() }).optional(),
 }).superRefine((input, ctx) => {
+  if (input.kind !== 'asset' && (input.assetSize !== undefined || input.assetFormat !== undefined)) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['assetSize'], message: 'assetSize và assetFormat chỉ dùng cho asset task.' });
+  }
   if (input.modelChain?.some((model) => input.kind === 'asset' ? !isImageModel(model) : isImageModel(model))) {
     ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['modelChain'], message: input.kind === 'asset' ? 'Asset task chỉ nhận image model ids trong modelChain.' : 'Code task không nhận image model ids trong modelChain.' });
   }
 });
+
+function taskBodyWithAssetRequirements(body: string | undefined, assetSize?: string, assetFormat?: 'png' | 'jpg' | 'webp'): string | undefined {
+  const requirements = [
+    ...(assetSize ? [`- Kích thước: ${assetSize}`] : []),
+    ...(assetFormat ? [`- Định dạng: ${assetFormat}`] : []),
+  ];
+  return requirements.length ? `${body || ''}\n\n## Yêu cầu ảnh\n${requirements.join('\n')}` : body;
+}
+
+function systemImageModelChain(chain: string[] | undefined): string[] {
+  const known = (chain || []).filter((model) => KNOWN_IMAGE_MODELS.has(model));
+  return known.length ? known : [...DEFAULT_IMAGE_MODEL_CHAIN];
+}
 
 export const BatchTaskInputSchema = z.object({
   project: z.string().optional(),
@@ -469,9 +487,14 @@ export const BatchTaskInputSchema = z.object({
   body: z.string().optional(),
   level: z.enum(['easy', 'hard']).default('easy'),
   kind: z.enum(['code', 'asset']).default('code'),
+  assetSize: z.string().regex(/^\d{1,5}x\d{1,5}$/).optional(),
+  assetFormat: z.enum(['png', 'jpg', 'webp']).optional(),
   modelChain: z.array(taskModelValidator).optional(),
   dependsOn: z.array(z.string()).optional(),
 }).superRefine((input, ctx) => {
+  if (input.kind !== 'asset' && (input.assetSize !== undefined || input.assetFormat !== undefined)) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['assetSize'], message: 'assetSize và assetFormat chỉ dùng cho asset task.' });
+  }
   if (input.modelChain?.some((model) => input.kind === 'asset' ? !isImageModel(model) : isImageModel(model))) {
     ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['modelChain'], message: 'modelChain không phù hợp với kind của task.' });
   }
@@ -1197,8 +1220,9 @@ export interface ModelOptionsResponse {
   models: DiscoveredModelApiItem[];
   suggestions: string[];
   configured: string[];
-  imageModels: Array<{ id: string; name: string; engine: 'agy' | 'codex'; capability: 'image'; profiles: string[]; available: boolean }>;
+  imageModels: Array<{ id: string; name: string; displayName: string; engine: 'agy' | 'codex'; capability: 'image'; profiles: string[]; available: boolean }>;
   imageSupport: { available: boolean; reason: string | null; profiles: string[] };
+  defaultImageModelChain: string[];
 }
 
 function getModelKey(engine: 'agy' | 'codex' | 'claude' | string, model: string): string {
@@ -5093,7 +5117,7 @@ export class AppService {
       throw new HttpError(400, 'bad_request', 'Tạo asset task không được phép vì assets.enabled đang tắt trong cài đặt project.');
     }
     const effectiveModelChain = parsed.kind === 'asset'
-      ? (parsed.modelChain?.length ? parsed.modelChain : assetSettings.modelChain.length ? assetSettings.modelChain : (this.config.imageModelChain || DEFAULT_IMAGE_MODEL_CHAIN))
+      ? (parsed.modelChain?.length ? parsed.modelChain : assetSettings.modelChain.length ? assetSettings.modelChain : systemImageModelChain(this.config.imageModelChain))
       : parsed.modelChain;
     if (effectiveModelChain?.some((model) => parsed.kind === 'asset' ? (!isImageModel(model) || !isKnownModel(model)) : isImageModel(model))) {
       throw new HttpError(400, 'bad_request', parsed.kind === 'asset'
@@ -5185,7 +5209,7 @@ export class AppService {
       slug: parsed.slug,
       title: parsed.title,
       externalRef: parsed.externalRef,
-      body: parsed.body,
+      body: taskBodyWithAssetRequirements(parsed.body, parsed.assetSize, parsed.assetFormat),
       level: parsed.level,
       kind: parsed.kind,
       modelChain: effectiveModelChain ? JSON.stringify(effectiveModelChain) : undefined,
@@ -5465,7 +5489,7 @@ export class AppService {
       // Validate asset settings before anything is written, so a bad task never leaves a partial batch.
       const preAssetConfig = projectSettings(targetProject).assets;
       const preChain = t.kind === 'asset'
-        ? (t.modelChain?.length ? t.modelChain : preAssetConfig.modelChain.length ? preAssetConfig.modelChain : (this.config.imageModelChain || DEFAULT_IMAGE_MODEL_CHAIN))
+        ? (t.modelChain?.length ? t.modelChain : preAssetConfig.modelChain.length ? preAssetConfig.modelChain : systemImageModelChain(this.config.imageModelChain))
         : t.modelChain;
       if (t.kind === 'asset' && !preAssetConfig.enabled) throw new HttpError(400, 'bad_request', `Project "${taskProject}": assets.enabled đang tắt.`);
       if (preChain?.some((model) => t.kind === 'asset' ? (!isImageModel(model) || !isKnownModel(model)) : isImageModel(model))) throw new HttpError(400, 'bad_request', 'modelChain không phù hợp với kind của task.');
@@ -5499,7 +5523,7 @@ export class AppService {
       const target = this.projectRepo.get(taskProject)!;
       const assetConfig = projectSettings(target).assets;
       const chain = t.kind === 'asset'
-        ? (t.modelChain?.length ? t.modelChain : assetConfig.modelChain.length ? assetConfig.modelChain : (this.config.imageModelChain || DEFAULT_IMAGE_MODEL_CHAIN))
+        ? (t.modelChain?.length ? t.modelChain : assetConfig.modelChain.length ? assetConfig.modelChain : systemImageModelChain(this.config.imageModelChain))
         : t.modelChain;
       const taskId = `${taskProject}/${t.slug}`;
       const normalizedDeps: string[] = (t.dependsOn || []).map((dep) => {
@@ -5514,7 +5538,7 @@ export class AppService {
         projectId: taskProject,
         slug: t.slug,
         title: t.title,
-        body: t.body,
+        body: taskBodyWithAssetRequirements(t.body, t.assetSize, t.assetFormat),
         level: t.level,
         kind: t.kind,
         modelChain: t.kind === 'asset'
@@ -7640,7 +7664,8 @@ export class AppService {
     const imageModels = [...KNOWN_IMAGE_MODELS].map((id) => {
       const engine = getModelEngine(id) as 'agy' | 'codex';
       const profiles = imageProfiles.filter((p) => p.engine === engine).map((p) => p.name);
-      return { id, name: id.split(':').at(-1) || id, engine, capability: 'image' as const, profiles, available: profiles.length > 0 };
+      const displayName = IMAGE_MODEL_DISPLAY_NAMES[id] || id;
+      return { id, name: displayName, displayName, engine, capability: 'image' as const, profiles, available: profiles.length > 0 };
     });
 
     return {
@@ -7649,6 +7674,7 @@ export class AppService {
       configured: configuredModels,
       imageModels,
       imageSupport,
+      defaultImageModelChain: systemImageModelChain(this.config.imageModelChain),
     };
   }
 
@@ -7664,6 +7690,7 @@ export class AppService {
 
   updateConfig(raw: unknown) {
     const parsed = UpdateConfigSchema.parse(raw);
+    if (parsed.imageModelChain) parsed.imageModelChain = systemImageModelChain(parsed.imageModelChain);
     const requestedChains = [
       ...(parsed.modelChainHard || []),
       ...(parsed.modelChainEasy || []),

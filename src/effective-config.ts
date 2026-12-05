@@ -4,7 +4,9 @@ import type { ProjectRow, DepartmentRow } from './db/index.js';
 import { projectSettings } from './projects/settings.js';
 import { detectProjectPreset } from './presets.js';
 import { normalizeReviewerModel } from './reviewer-config.js';
+import { DEFAULT_IMAGE_MODEL_CHAIN } from './config.js';
 import { HttpError } from './services/index.js';
+import { KNOWN_IMAGE_MODELS } from './quota/index.js';
 
 export type ConfigSource = 'global' | 'department' | 'project';
 
@@ -17,8 +19,6 @@ export interface EffectiveConfigResponse {
   assets: {
     enabled: EffectiveValue<boolean>;
     outputDir: EffectiveValue<string>;
-    size: EffectiveValue<string>;
-    format: EffectiveValue<'png' | 'jpg' | 'webp'>;
     stylePrompt: EffectiveValue<string>;
     modelChain: EffectiveValue<string[]>;
     allowedProfiles: EffectiveValue<string[]>;
@@ -205,10 +205,8 @@ export function computeEffectiveConfig(service: ServiceForEffectiveConfig, proje
     assets: {
       enabled: { value: settings.assets.enabled, source: assetSource('enabled') },
       outputDir: { value: settings.assets.outputDir, source: assetSource('outputDir') },
-      size: { value: settings.assets.size, source: assetSource('size') },
-      format: { value: settings.assets.format, source: assetSource('format') },
       stylePrompt: { value: settings.assets.stylePrompt, source: assetSource('stylePrompt') },
-      modelChain: { value: settings.assets.modelChain.length ? settings.assets.modelChain : [...globalConfig.imageModelChain], source: settings.assets.modelChain.length ? 'project' : 'global' },
+      modelChain: { value: settings.assets.modelChain.length ? settings.assets.modelChain : (globalConfig.imageModelChain.filter((model) => KNOWN_IMAGE_MODELS.has(model)).length ? globalConfig.imageModelChain.filter((model) => KNOWN_IMAGE_MODELS.has(model)) : [...DEFAULT_IMAGE_MODEL_CHAIN]), source: settings.assets.modelChain.length ? 'project' : 'global' },
       allowedProfiles: { value: settings.assets.allowedProfiles, source: assetSource('allowedProfiles') },
       quotaResetSeconds: { value: globalConfig.imageQuotaResetSeconds, source: 'global' },
     },

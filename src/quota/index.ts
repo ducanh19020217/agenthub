@@ -185,9 +185,13 @@ export function getModelEngine(model: string): 'agy' | 'codex' {
 
 export const KNOWN_IMAGE_MODELS = new Set([
   'image:agy:gemini-nano-banana-2.1',
-  'image:agy:gemini-2.5-flash-image',
   'image:codex:gpt-image',
 ]);
+
+export const IMAGE_MODEL_DISPLAY_NAMES: Record<string, string> = {
+  'image:agy:gemini-nano-banana-2.1': 'Antigravity (Gemini)',
+  'image:codex:gpt-image': 'Codex (GPT Image)',
+};
 
 export function isImageModel(id: string): boolean { return id.startsWith('image:'); }
 

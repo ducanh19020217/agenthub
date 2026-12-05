@@ -11,7 +11,7 @@ import { AppService } from '../src/services/index.js';
 import { computeEffectiveConfig } from '../src/effective-config.js';
 import { applyPreset } from '../src/presets.js';
 import { mergeProjectSettings, parseProjectSettings } from '../src/projects/settings.js';
-import { Scheduler, assetWorkerTextFamily, quotaFamilyForRun } from '../src/scheduler/index.js';
+import { Scheduler, assetWorkerTextFamily, buildAssetWorkerPrompt, quotaFamilyForRun } from '../src/scheduler/index.js';
 import { parseResetTimeOrNull } from '../src/engines/index.js';
 
 const tempDirs: string[] = [];
@@ -37,6 +37,16 @@ afterEach(() => {
 });
 
 describe('image model options and quota families', () => {
+  it('keeps image size and format task-scoped in the scheduler prompt', () => {
+    const prompt = buildAssetWorkerPrompt('Draw a UI icon', 'assets/generated', 'flat pixel art');
+    expect(prompt).toContain('Follow the task description for requested size and format');
+    expect(prompt).toContain('choose a sensible size');
+    expect(prompt).toContain('use PNG');
+    expect(prompt).toContain('Project-wide art direction (apply to every image to keep assets consistent): flat pixel art');
+    expect(prompt).not.toContain('Requested size:');
+    expect(prompt).not.toContain('format: png');
+  });
+
   it('reports image support only for enabled logged-in agy/codex profiles, and keeps models text-only', () => {
     const dir = tempDir('agenthub-image-models-');
     const { profileRepo, profileModelRepo, projectRepo } = makeRepos(dir);
@@ -59,6 +69,11 @@ describe('image model options and quota families', () => {
     expect(result.imageModels.filter((item) => item.engine === 'agy').every((item) => item.available && item.profiles.join() === 'agy-in')).toBe(true);
     expect(result.imageModels.filter((item) => item.engine === 'codex').every((item) => item.available && item.profiles.join() === 'codex-in')).toBe(true);
     expect(result.imageModels.every((item) => item.capability === 'image')).toBe(true);
+    expect(result.imageModels.map((item) => [item.id, item.name, item.displayName])).toEqual([
+      ['image:agy:gemini-nano-banana-2.1', 'Antigravity (Gemini)', 'Antigravity (Gemini)'],
+      ['image:codex:gpt-image', 'Codex (GPT Image)', 'Codex (GPT Image)'],
+    ]);
+    expect(result.defaultImageModelChain).toEqual(config.imageModelChain);
     expect(result.models.every((item) => item.capability === 'text' && !item.id.startsWith('image:'))).toBe(true);
     expect(result.imageSupport.profiles).not.toContain('claude-in');
     expect(result.imageSupport.profiles).not.toContain('agy-out');
@@ -322,6 +337,14 @@ describe('asset effective config and game preset', () => {
     expect(selected.assets.stylePrompt).toEqual({ value: 'pixel art', source: 'project' });
     expect(selected.assets.modelChain.value).toEqual(config.imageModelChain);
     expect(selected.assets.modelChain.source).toBe('global');
+    expect(selected.assets).not.toHaveProperty('size');
+    expect(selected.assets).not.toHaveProperty('format');
+  });
+
+  it('filters retired image ids from stored global config and falls back to the current defaults', () => {
+    const dir = tempDir('agenthub-legacy-image-config-');
+    fs.writeFileSync(path.join(dir, 'config.json'), JSON.stringify({ imageModelChain: ['image:agy:gemini-2.5-flash-image'] }));
+    expect(loadConfig(dir).imageModelChain).toEqual(['image:agy:gemini-nano-banana-2.1', 'image:codex:gpt-image']);
   });
 
   it('applies the game preset in dry-run and apply modes without dropping existing settings', () => {

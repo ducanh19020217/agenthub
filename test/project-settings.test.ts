@@ -29,8 +29,6 @@ describe('project settings parsing', () => {
       assets: {
         enabled: false,
         outputDir: 'assets/generated',
-        size: '1024x1024',
-        format: 'png',
         stylePrompt: '',
         modelChain: [],
         allowedProfiles: [],

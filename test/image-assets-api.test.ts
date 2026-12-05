@@ -34,7 +34,8 @@ describe('asset task create API', () => {
       id, name: id, path: projectPath, defaultBranch: 'main', envTemplate: null, maxParallel: 2,
       settings: JSON.stringify({ assets }),
     });
-    insertProject('enabled-project', { enabled: true, modelChain: ['image:agy:gemini-2.5-flash-image'] });
+    insertProject('enabled-project', { enabled: true, modelChain: ['image:agy:gemini-nano-banana-2.1'] });
+    insertProject('legacy-project', { enabled: true, modelChain: ['image:agy:gemini-2.5-flash-image'] });
     insertProject('empty-chain-project', { enabled: true, modelChain: [] });
     insertProject('disabled-project', { enabled: false });
     server = await createServer(ctx.service, config);
@@ -45,10 +46,17 @@ describe('asset task create API', () => {
     expect((await create({ project: 'enabled-project', kind: 'asset', modelChain: ['gemini-4-hydrogen-high'] })).statusCode).toBe(400);
     expect((await create({ project: 'enabled-project', kind: 'code', modelChain: ['image:agy:gemini-nano-banana-2.1'] })).statusCode).toBe(400);
     expect((await create({ project: 'disabled-project', kind: 'asset' })).statusCode).toBe(400);
+    expect((await create({ project: 'enabled-project', kind: 'code', assetSize: '1024x1024' })).statusCode).toBe(400);
+    expect((await create({ project: 'enabled-project', kind: 'asset', assetSize: 'wide' })).statusCode).toBe(400);
+    expect((await create({ project: 'enabled-project', kind: 'asset', assetFormat: 'gif' })).statusCode).toBe(400);
 
-    const projectChain = await create({ project: 'enabled-project', kind: 'asset' });
+    const projectChain = await create({ project: 'enabled-project', kind: 'asset', body: 'Create a sprite', assetSize: '512x256', assetFormat: 'webp' });
     expect(projectChain.statusCode).toBe(201);
-    expect(JSON.parse(projectChain.body)).toMatchObject({ kind: 'asset', modelChain: '["image:agy:gemini-2.5-flash-image"]' });
+    expect(JSON.parse(projectChain.body)).toMatchObject({ kind: 'asset', modelChain: '["image:agy:gemini-nano-banana-2.1"]', body: 'Create a sprite\n\n## Yêu cầu ảnh\n- Kích thước: 512x256\n- Định dạng: webp' });
+
+    const legacyChain = await create({ project: 'legacy-project', kind: 'asset' });
+    expect(legacyChain.statusCode).toBe(201);
+    expect(JSON.parse(legacyChain.body).modelChain).toBe(JSON.stringify(DEFAULT_IMAGE_MODEL_CHAIN));
 
     const globalChain = await create({ project: 'empty-chain-project', slug: 'global-chain', kind: 'asset' });
     expect(globalChain.statusCode).toBe(201);
@@ -67,5 +75,16 @@ describe('asset task create API', () => {
     const batches = await server.inject({ method: 'GET', url: '/api/batches?project=disabled-project', headers });
     const batchList = JSON.parse(batches.body);
     expect(Array.isArray(batchList) ? batchList : batchList.items).toHaveLength(0);
+
+    const assetBatch = await server.inject({ method: 'POST', url: '/api/batches', headers, payload: {
+      project: 'enabled-project', title: 'Asset batch',
+      tasks: [{ slug: 'batch-asset', title: 'Batch asset', kind: 'asset', body: 'Draw icon', assetSize: '64x64', assetFormat: 'png' }],
+    } });
+    expect(assetBatch.statusCode).toBe(201);
+    expect(ctx.taskRepo.get('enabled-project/batch-asset')?.body).toBe('Draw icon\n\n## Yêu cầu ảnh\n- Kích thước: 64x64\n- Định dạng: png');
+    const invalidBatch = await server.inject({ method: 'POST', url: '/api/batches', headers, payload: {
+      project: 'enabled-project', title: 'Invalid batch', tasks: [{ slug: 'bad-size', title: 'Bad size', kind: 'asset', assetSize: 'bad' }],
+    } });
+    expect(invalidBatch.statusCode).toBe(400);
   });
 });

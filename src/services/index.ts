@@ -5464,6 +5464,13 @@ export class AppService {
       if (!targetProject) {
         throw new HttpError(404, 'not_found', `Project "${taskProject}" không tồn tại`);
       }
+      // Validate asset settings before anything is written, so a bad task never leaves a partial batch.
+      const preAssetConfig = projectSettings(targetProject).assets;
+      const preChain = t.kind === 'asset'
+        ? (t.modelChain?.length ? t.modelChain : preAssetConfig.modelChain.length ? preAssetConfig.modelChain : (this.config.imageModelChain || DEFAULT_IMAGE_MODEL_CHAIN))
+        : t.modelChain;
+      if (t.kind === 'asset' && !preAssetConfig.enabled) throw new HttpError(400, 'bad_request', `Project "${taskProject}": assets.enabled đang tắt.`);
+      if (preChain?.some((model) => t.kind === 'asset' ? (!isImageModel(model) || !isKnownModel(model)) : isImageModel(model))) throw new HttpError(400, 'bad_request', 'modelChain không phù hợp với kind của task.');
       const slugKey = `${taskProject}/${t.slug}`;
       if (slugs.has(slugKey)) {
         throw new HttpError(400, 'bad_request', `Trùng slug "${t.slug}" trong cùng đợt và project "${taskProject}"`);
@@ -5496,8 +5503,6 @@ export class AppService {
       const chain = t.kind === 'asset'
         ? (t.modelChain?.length ? t.modelChain : assetConfig.modelChain.length ? assetConfig.modelChain : (this.config.imageModelChain || DEFAULT_IMAGE_MODEL_CHAIN))
         : t.modelChain;
-      if (t.kind === 'asset' && !assetConfig.enabled) throw new HttpError(400, 'bad_request', `Project "${taskProject}": assets.enabled đang tắt.`);
-      if (chain?.some((model) => t.kind === 'asset' ? (!isImageModel(model) || !isKnownModel(model)) : isImageModel(model))) throw new HttpError(400, 'bad_request', 'modelChain không phù hợp với kind của task.');
       const taskId = `${taskProject}/${t.slug}`;
       const normalizedDeps: string[] = (t.dependsOn || []).map((dep) => {
         if (!dep.includes('/') && !dep.includes('~')) {

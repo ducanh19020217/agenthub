@@ -11,7 +11,7 @@ import { AppService } from '../src/services/index.js';
 import { computeEffectiveConfig } from '../src/effective-config.js';
 import { applyPreset } from '../src/presets.js';
 import { mergeProjectSettings, parseProjectSettings } from '../src/projects/settings.js';
-import { Scheduler } from '../src/scheduler/index.js';
+import { Scheduler, assetWorkerTextFamily, quotaFamilyForRun } from '../src/scheduler/index.js';
 import { parseResetTimeOrNull } from '../src/engines/index.js';
 
 const tempDirs: string[] = [];
@@ -169,6 +169,33 @@ describe('image model options and quota families', () => {
     scheduler.tick();
     expect(taskRepo.get('game/asset')?.status).toBe('waiting_quota');
     expect(taskRepo.get('game/asset')?.waitReason).toBe('quota');
+  });
+
+  it('charges a text-quota error during an image run to the worker text family, and skips accounts out of worker quota', () => {
+    expect(assetWorkerTextFamily('image:agy:gemini-nano-banana-2.1')).toBe('gemini');
+    expect(assetWorkerTextFamily('image:codex:gpt-image')).toBe('codex');
+    expect(assetWorkerTextFamily('gemini-3.8-flash-high')).toBeNull();
+    expect(quotaFamilyForRun('image:agy:gemini-nano-banana-2.1', 'out\nRESOURCE_EXHAUSTED 429: exhausted your quota\n')).toBe('gemini');
+    expect(quotaFamilyForRun('image:agy:gemini-nano-banana-2.1', 'out\nimage generation limit reached\n')).toBe('image-agy');
+    expect(quotaFamilyForRun('image:codex:gpt-image', 'You have hit your usage limit\n')).toBe('codex');
+    expect(quotaFamilyForRun('image:codex:gpt-image', 'rate limit on image generation\n')).toBe('image-codex');
+    expect(quotaFamilyForRun('gemini-3.8-flash-high', 'image limit\n')).toBe('gemini');
+
+    const dir = tempDir('agenthub-image-worker-quota-');
+    const { db, profileRepo, projectRepo, quotaMarkRepo } = makeRepos(dir);
+    const taskRepo = new TaskRepo(db);
+    profileRepo.upsert({ name: 'agy-a', engine: 'agy', kind: 'keyring', email: 'a@example.com', enabled: 1 });
+    profileRepo.upsert({ name: 'agy-b', engine: 'agy', kind: 'keyring', email: 'b@example.com', enabled: 1 });
+    projectRepo.insert({ id: 'game', name: 'Game', path: path.join(dir, 'repo'), defaultBranch: 'main', envTemplate: null, maxParallel: 3, settings: JSON.stringify({ assets: { enabled: true } }) });
+    const config = loadConfig(dir);
+    const scheduler = new Scheduler(config, taskRepo, new RunRepo(db), new EventRepo(db), projectRepo, profileRepo, quotaMarkRepo,
+      new Map([['agy', new AgyEngine('/mock/agy')]]));
+    schedulers.push(scheduler);
+    const internal = scheduler as unknown as { stopped: boolean; findModelProfilePair(task: unknown): { model: string; profileName: string } | null };
+    internal.stopped = true;
+    taskRepo.insert({ id: 'game/asset', projectId: 'game', slug: 'asset', title: 'Asset', kind: 'asset', modelChain: JSON.stringify(['image:agy:gemini-nano-banana-2.1']), status: 'queued' });
+    new QuotaService(quotaMarkRepo, profileRepo).mark('agy-a', 'gemini', 3600, 'test');
+    expect(internal.findModelProfilePair(taskRepo.get('game/asset')!)).toEqual({ model: 'image:agy:gemini-nano-banana-2.1', profileName: 'agy-b' });
   });
 });
 

@@ -56,5 +56,16 @@ describe('asset task create API', () => {
     const detail = await server.inject({ method: 'GET', url: '/api/tasks/enabled-project~asset', headers });
     expect(detail.statusCode).toBe(200);
     expect(JSON.parse(detail.body).kind).toBe('asset');
+
+    // A rejected asset task must not leave a partial batch behind.
+    const batch = await server.inject({ method: 'POST', url: '/api/batches', headers, payload: {
+      project: 'disabled-project', title: 'Mixed',
+      tasks: [{ slug: 'ok-code', title: 'Code' }, { slug: 'bad-asset', title: 'Asset', kind: 'asset' }],
+    } });
+    expect(batch.statusCode).toBe(400);
+    expect(ctx.taskRepo.get('disabled-project/ok-code')).toBeUndefined();
+    const batches = await server.inject({ method: 'GET', url: '/api/batches?project=disabled-project', headers });
+    const batchList = JSON.parse(batches.body);
+    expect(Array.isArray(batchList) ? batchList : batchList.items).toHaveLength(0);
   });
 });

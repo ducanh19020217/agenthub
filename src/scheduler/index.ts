@@ -27,7 +27,7 @@ import { projectSettings } from '../projects/settings.js';
 import { isTriageTaskSlug, parseTriageAnalysis } from '../integrations/openproject/triage.js';
 import { renderCommitTemplate, renderTaskBranch, taskCommitRef } from '../commit-convention.js';
 import { isProjectWorktreeRootAccessible, projectWorktreeRoot, projectWorktreeRoots } from '../projects/paths.js';
-import { Engine, AgyEngine, CodexEngine } from '../engines/index.js';
+import { Engine, AgyEngine, CodexEngine, ASSET_AGY_WORKER_MODEL, ASSET_CODEX_WORKER_MODEL } from '../engines/index.js';
 import { findAgyBin } from '../agy.js';
 import { getModelFamily, getModelEngine, isKnownModel, isImageModel, parseImageModel, QuotaService, KNOWN_AGY_MODELS, KNOWN_CODEX_MODELS, KNOWN_IMAGE_MODELS } from '../quota/index.js';
 import { DEFAULT_CODEX_DISCOVERED_MODELS, DEFAULT_CLAUDE_DISCOVERED_MODELS } from '../models/index.js';
@@ -2987,8 +2987,8 @@ export class Scheduler {
         // Check for quota exhaustion
         const quotaResult = rt.engine.detectQuota(logTail);
         if (quotaResult.exhausted) {
-          const family = getModelFamily(rt.model);
-          const resetSeconds = quotaResult.resetSeconds ?? (isImageModel(rt.model)
+          const family = quotaFamilyForRun(rt.model, logTail);
+          const resetSeconds = quotaResult.resetSeconds ?? (family.startsWith('image-')
             ? (this.config.imageQuotaResetSeconds || 3600)
             : 18000);
           this.runRepo.finish(rt.runId, 'quota', Math.floor(Date.now() / 1000) + resetSeconds);
@@ -4392,6 +4392,9 @@ export class Scheduler {
         if (allowedAssetProfiles.length > 0 && !allowedAssetProfiles.includes(profile.name)) return false;
         if (!this.profileHasModel(profile.name, model)) return false;
         if (this.quotaService.isExhausted(profile.name, family)) return false;
+        // An image run is driven by a text worker model on the same account.
+        const workerFamily = assetWorkerTextFamily(model);
+        if (workerFamily && this.quotaService.isExhausted(profile.name, workerFamily)) return false;
         if (this.isProfileBusy(profile.name)) return false;
         if (this.isProfileCooling(profile)) return false;
         if (this.locks.getSlotsSync(profile).busy) return false;
@@ -5943,4 +5946,23 @@ export class Scheduler {
 
     return closedCount;
   }
+}
+
+/** Quota family of the text worker model that drives an image run, or null for non-image models. */
+export function assetWorkerTextFamily(model: string): string | null {
+  const image = parseImageModel(model);
+  if (!image) return null;
+  return getModelFamily(image.engine === 'agy' ? ASSET_AGY_WORKER_MODEL : `codex:${ASSET_CODEX_WORKER_MODEL}`);
+}
+
+/**
+ * Which quota family a quota error belongs to. An image run hits an image
+ * limit only when the error mentions images; otherwise the text worker model
+ * that drives it ran out, and that text quota must be marked instead.
+ */
+export function quotaFamilyForRun(model: string, logTail: string): string {
+  const workerFamily = assetWorkerTextFamily(model);
+  if (!workerFamily) return getModelFamily(model);
+  const tail = logTail.split('\n').slice(-8).join('\n');
+  return /image/i.test(tail) ? getModelFamily(model) : workerFamily;
 }

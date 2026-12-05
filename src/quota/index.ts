@@ -166,6 +166,8 @@ export class QuotaService {
  * "gpt-oss-120b-medium" → "gpt"
  */
 export function getModelFamily(model: string): string {
+  const image = parseImageModel(model);
+  if (image) return `image-${image.engine}`;
   if (model.startsWith('codex:')) return 'codex';
   const idx = model.indexOf('-');
   return idx > 0 ? model.substring(0, idx) : model;
@@ -176,8 +178,25 @@ export function getModelFamily(model: string): string {
  * Models starting with "codex:" use codex engine, everything else uses agy.
  */
 export function getModelEngine(model: string): 'agy' | 'codex' {
+  const image = parseImageModel(model);
+  if (image) return image.engine;
   return model.startsWith('codex:') ? 'codex' : 'agy';
 }
+
+export const KNOWN_IMAGE_MODELS = new Set([
+  'image:agy:gemini-nano-banana-2.1',
+  'image:agy:gemini-2.5-flash-image',
+  'image:codex:gpt-image',
+]);
+
+export function isImageModel(id: string): boolean { return id.startsWith('image:'); }
+
+export function parseImageModel(id: string): { engine: 'agy' | 'codex'; model: string } | null {
+  const match = id.match(/^image:(agy|codex):(.+)$/);
+  return match ? { engine: match[1] as 'agy' | 'codex', model: match[2] } : null;
+}
+
+export function getModelCapability(id: string): 'text' | 'image' { return isImageModel(id) ? 'image' : 'text'; }
 
 export const KNOWN_AGY_MODELS = new Set([
   'gemini-3.8-flash-high',
@@ -196,6 +215,13 @@ export const KNOWN_CODEX_MODELS = new Set([
 /** Task model chains intentionally allow custom strings, but the scheduler
  * must not treat an unknown string as an agy model and wait forever. */
 export function isKnownModel(model: string, discoveredModels?: Iterable<string>): boolean {
+  if (isImageModel(model)) {
+    if (discoveredModels) {
+      for (const m of discoveredModels) if (m === model) return true;
+    }
+    return KNOWN_IMAGE_MODELS.has(model);
+  }
+  if (model.startsWith('image:')) return false;
   if (discoveredModels) {
     for (const m of discoveredModels) {
       if (m === model) return true;

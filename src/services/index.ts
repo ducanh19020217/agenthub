@@ -66,7 +66,8 @@ import { ProfileService as CoreProfileService, accountKey, isProfileLoggedIn, ex
 import { Scheduler } from '../scheduler/index.js';
 import { CodexEngine } from '../engines/index.js';
 import { hasClaudeQuotaAvailable, QuotaUsageService } from '../quota/usage.js';
-import { getModelEngine, QuotaService } from '../quota/index.js';
+import { getModelEngine, isImageModel, KNOWN_IMAGE_MODELS, QuotaService } from '../quota/index.js';
+import { DEFAULT_IMAGE_MODEL_CHAIN } from '../config.js';
 import { ProfileLockService } from '../profiles/locks.js';
 import { CheckRunner } from '../checks.js';
 import { BrainService } from '../brain.js';
@@ -344,7 +345,8 @@ export const VALID_AGY_MODELS = new Set([
 export const modelValidator = z
   .string()
   .min(1, 'Model không được để trống')
-  .refine((m) => !/\s/.test(m), { message: 'Model không được chứa khoảng trắng' });
+  .refine((m) => !/\s/.test(m), { message: 'Model không được chứa khoảng trắng' })
+  .refine((m) => !isImageModel(m), { message: 'Chuỗi model code không nhận image model ids' });
 
 export const reviewerModelValidator = z
   .string()
@@ -444,6 +446,7 @@ export const CreateTaskSchema = z.object({
   externalRef: z.string().trim().max(200).optional(),
   body: z.string().optional(),
   level: z.enum(['easy', 'hard']).default('easy'),
+  kind: z.enum(['code', 'asset']).default('code'),
   dependsOn: z.array(z.string()).optional(),
   baseRef: z.string().optional(),
   branch: z.string().optional(),
@@ -455,6 +458,10 @@ export const CreateTaskSchema = z.object({
   sessionId: z.string().optional(),
   goal: z.string().optional(),
   createTicket: z.object({ sourceId: z.string().min(1).optional() }).optional(),
+}).superRefine((input, ctx) => {
+  if (input.modelChain?.some((model) => input.kind === 'asset' ? !isImageModel(model) : isImageModel(model))) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['modelChain'], message: input.kind === 'asset' ? 'Asset task chỉ nhận image model ids trong modelChain.' : 'Code task không nhận image model ids trong modelChain.' });
+  }
 });
 
 export const BatchTaskInputSchema = z.object({
@@ -463,8 +470,13 @@ export const BatchTaskInputSchema = z.object({
   title: z.string().min(1),
   body: z.string().optional(),
   level: z.enum(['easy', 'hard']).default('easy'),
-  modelChain: z.array(modelValidator).optional(),
+  kind: z.enum(['code', 'asset']).default('code'),
+  modelChain: z.array(taskModelValidator).optional(),
   dependsOn: z.array(z.string()).optional(),
+}).superRefine((input, ctx) => {
+  if (input.modelChain?.some((model) => input.kind === 'asset' ? !isImageModel(model) : isImageModel(model))) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['modelChain'], message: 'modelChain không phù hợp với kind của task.' });
+  }
 });
 
 export const CreateBatchSchema = z.object({
@@ -577,6 +589,8 @@ export const UpdateConfigSchema = z.object({
   }).optional(),
   modelChainHard: z.array(modelValidator).min(1).optional(),
   modelChainEasy: z.array(modelValidator).min(1).optional(),
+  imageModelChain: z.array(z.string().regex(/^image:(agy|codex):[^\s:][^\s]*$/)).min(1).optional(),
+  imageQuotaResetSeconds: z.number().int().positive().optional(),
   defaultTimeout: z.number().int().positive().optional(),
   context: z.object({
     overlapCheckSec: z.number().positive().optional(),
@@ -1150,6 +1164,7 @@ export interface TokenImportResult {
 
 export interface DiscoveredModelApiItem {
   id: string;
+  capability: 'text' | 'image';
   engine: 'agy' | 'codex' | 'claude';
   name: string;
   profiles: string[];
@@ -1184,9 +1199,12 @@ export interface ModelOptionsResponse {
   models: DiscoveredModelApiItem[];
   suggestions: string[];
   configured: string[];
+  imageModels: Array<{ id: string; name: string; engine: 'agy' | 'codex'; capability: 'image'; profiles: string[]; available: boolean }>;
+  imageSupport: { available: boolean; reason: string | null; profiles: string[] };
 }
 
 function getModelKey(engine: 'agy' | 'codex' | 'claude' | string, model: string): string {
+  if (isImageModel(model)) return model;
   if (engine === 'codex') {
     return model.startsWith('codex:') ? model : `codex:${model}`;
   }
@@ -5072,6 +5090,19 @@ export class AppService {
       throw new HttpError(404, 'not_found', `Project "${parsed.project}" không tồn tại`);
     }
 
+    const assetSettings = projectSettings(project).assets;
+    if (parsed.kind === 'asset' && !assetSettings.enabled) {
+      throw new HttpError(400, 'bad_request', 'Tạo asset task không được phép vì assets.enabled đang tắt trong cài đặt project.');
+    }
+    const effectiveModelChain = parsed.kind === 'asset'
+      ? (parsed.modelChain?.length ? parsed.modelChain : assetSettings.modelChain.length ? assetSettings.modelChain : (this.config.imageModelChain || DEFAULT_IMAGE_MODEL_CHAIN))
+      : parsed.modelChain;
+    if (effectiveModelChain?.some((model) => parsed.kind === 'asset' ? (!isImageModel(model) || !isKnownModel(model)) : isImageModel(model))) {
+      throw new HttpError(400, 'bad_request', parsed.kind === 'asset'
+        ? 'Asset task chỉ nhận image model ids trong modelChain.'
+        : 'Code task không nhận image model ids trong modelChain.');
+    }
+
     const taskId = `${parsed.project}/${parsed.slug}`;
     if (this.taskRepo.get(taskId)) {
       throw new HttpError(409, 'conflict', `Task "${taskId}" đã tồn tại`);
@@ -5158,7 +5189,8 @@ export class AppService {
       externalRef: parsed.externalRef,
       body: parsed.body,
       level: parsed.level,
-      modelChain: parsed.modelChain ? JSON.stringify(parsed.modelChain) : undefined,
+      kind: parsed.kind,
+      modelChain: effectiveModelChain ? JSON.stringify(effectiveModelChain) : undefined,
       baseRef,
       branch: parsed.branch,
       dependsOn: parsed.dependsOn,
@@ -5459,6 +5491,13 @@ export class AppService {
 
     for (const t of parsed.tasks) {
       const taskProject = t.project || parsed.project;
+      const target = this.projectRepo.get(taskProject)!;
+      const assetConfig = projectSettings(target).assets;
+      const chain = t.kind === 'asset'
+        ? (t.modelChain?.length ? t.modelChain : assetConfig.modelChain.length ? assetConfig.modelChain : (this.config.imageModelChain || DEFAULT_IMAGE_MODEL_CHAIN))
+        : t.modelChain;
+      if (t.kind === 'asset' && !assetConfig.enabled) throw new HttpError(400, 'bad_request', `Project "${taskProject}": assets.enabled đang tắt.`);
+      if (chain?.some((model) => t.kind === 'asset' ? (!isImageModel(model) || !isKnownModel(model)) : isImageModel(model))) throw new HttpError(400, 'bad_request', 'modelChain không phù hợp với kind của task.');
       const taskId = `${taskProject}/${t.slug}`;
       const normalizedDeps: string[] = (t.dependsOn || []).map((dep) => {
         if (!dep.includes('/') && !dep.includes('~')) {
@@ -5474,7 +5513,10 @@ export class AppService {
         title: t.title,
         body: t.body,
         level: t.level,
-        modelChain: t.modelChain ? JSON.stringify(t.modelChain) : undefined,
+        kind: t.kind,
+        modelChain: t.kind === 'asset'
+          ? JSON.stringify(chain)
+          : t.modelChain ? JSON.stringify(t.modelChain) : undefined,
         dependsOn: normalizedDeps,
         status: 'draft',
         batchId,
@@ -6019,7 +6061,8 @@ export class AppService {
     const project = this.projectRepo.get(task.projectId);
     if (!project) return;
     const last = this.reviewRepo.getByTask(taskId).at(-1);
-    if (!last || !isAutoReviewer(last.actor) || last.verdict !== 'approved') return;
+    const assetApproval = task.kind === 'asset' && last?.actor === 'asset-validator';
+    if (!last || (!isAutoReviewer(last.actor) && !assetApproval) || last.verdict !== 'approved') return;
     const skip = (reason: AutoMergeSkipReason, checks?: unknown[], retried = false) => {
       const key = `${taskId}:${last.id}`;
       if (this.autoMergeSkipped.has(key)) return;
@@ -6058,9 +6101,11 @@ export class AppService {
       : typeof rawChain === 'string'
         ? parseReviewChain(rawChain)
         : [];
-    if (!chain.length) { skip('chain_incomplete'); return; }
-    const lastStep = chain.at(-1);
-    if (!lastStep || !isAutomatedStep(lastStep) || (task.reviewStep ?? 0) < chain.length) { skip('chain_incomplete'); return; }
+    if (!assetApproval) {
+      if (!chain.length) { skip('chain_incomplete'); return; }
+      const lastStep = chain.at(-1);
+      if (!lastStep || !isAutomatedStep(lastStep) || (task.reviewStep ?? 0) < chain.length) { skip('chain_incomplete'); return; }
+    }
     if (task.reviewerEscalated) { skip('escalated'); return; }
     let checks = this.scheduler.getCheckResults(taskId);
     if (checks.length === 0) { skip('checks_missing'); return; }
@@ -7217,6 +7262,8 @@ export class AppService {
       branding: { ...this.config.branding, ...(logoVersion !== undefined ? { logoVersion } : {}) },
       modelChainHard: this.config.defaultModelChains.hard,
       modelChainEasy: this.config.defaultModelChains.easy,
+      imageModelChain: this.config.imageModelChain,
+      imageQuotaResetSeconds: this.config.imageQuotaResetSeconds,
       defaultTimeout: this.config.defaultTimeout,
       slotsPerAgyProfile: this.config.slotsPerAgyProfile,
       multiplePerProvider: this.config.multiplePerProvider,
@@ -7308,7 +7355,7 @@ export class AppService {
     return { focus, ...changes };
   }
 
-  getModelOptions(): { models: DiscoveredModelApiItem[]; suggestions: string[]; configured: string[] } {
+  getModelOptions(): ModelOptionsResponse {
     const enabledProfiles = this.profileRepo.getAll().filter((profile) => Boolean(profile.enabled) && !profile.deletedAt);
     const modelMap = new Map<string, DiscoveredModelApiItem>();
 
@@ -7323,6 +7370,7 @@ export class AppService {
       const loggedIn = isProfileLoggedIn(profile);
       if (!loggedIn && !rows.some((row) => row.unavailableAt || row.runVerified)) continue;
       for (const r of rows) {
+        if (isImageModel(r.modelId)) continue;
         const isClaudeAlias = r.engine === 'claude' && ['sonnet', 'opus', 'haiku'].includes(r.modelId);
         const isUnavailable = Boolean(r.unavailableAt);
         if (!loggedIn && !isUnavailable && !r.runVerified) continue;
@@ -7352,6 +7400,7 @@ export class AppService {
         } else {
           modelMap.set(key, {
             id: modelId,
+            capability: 'text',
             engine: r.engine as 'agy' | 'codex' | 'claude',
             name: r.modelName || modelId,
             profiles: [profile.name],
@@ -7383,6 +7432,7 @@ export class AppService {
           if (!modelMap.has(key)) {
             modelMap.set(key, {
               id: modelId,
+              capability: 'text',
               engine: item.engine,
               name: item.name,
               profiles: [],
@@ -7552,6 +7602,7 @@ export class AppService {
       if (!existing) {
         modelMap.set(key, {
           id: item.model,
+          capability: 'text',
           engine: item.engine,
           name: item.model,
           profiles: [],
@@ -7570,7 +7621,7 @@ export class AppService {
     }
 
     const engineOrder: Record<string, number> = { agy: 0, codex: 1, claude: 2 };
-    const allModels = Array.from(modelMap.values()).sort((a, b) => {
+    const allModels = Array.from(modelMap.values()).map((item) => ({ ...item, capability: 'text' as const })).sort((a, b) => {
       if (a.available !== b.available) return a.available ? -1 : 1;
       const eo = (engineOrder[a.engine] ?? 9) - (engineOrder[b.engine] ?? 9);
       if (eo !== 0) return eo;
@@ -7578,11 +7629,22 @@ export class AppService {
     });
 
     const suggestions = [...new Set(allModels.filter((m) => m.available).map((m) => m.id))];
+    const imageProfiles = enabledProfiles.filter((profile) =>
+      (profile.engine === 'agy' || profile.engine === 'codex') && isProfileLoggedIn(profile),
+    );
+    const imageSupport = { available: imageProfiles.length > 0, reason: imageProfiles.length ? null : 'Chưa có tài khoản agy/codex đã đăng nhập hỗ trợ tạo ảnh', profiles: imageProfiles.map((p) => p.name) };
+    const imageModels = [...KNOWN_IMAGE_MODELS].map((id) => {
+      const engine = getModelEngine(id) as 'agy' | 'codex';
+      const profiles = imageProfiles.filter((p) => p.engine === engine).map((p) => p.name);
+      return { id, name: id.split(':').at(-1) || id, engine, capability: 'image' as const, profiles, available: profiles.length > 0 };
+    });
 
     return {
       models: allModels,
       suggestions,
       configured: configuredModels,
+      imageModels,
+      imageSupport,
     };
   }
 

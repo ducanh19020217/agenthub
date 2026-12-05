@@ -1153,6 +1153,10 @@ export const MIGRATIONS: string[] = [
   ALTER TABLE profile_models ADD COLUMN unavailableReason TEXT;
   ALTER TABLE profile_models ADD COLUMN unavailableAt INTEGER;
   `,
+  // Migration 79: distinguish image asset tasks from code tasks.
+  `
+  ALTER TABLE tasks ADD COLUMN kind TEXT NOT NULL DEFAULT 'code';
+  `,
 ];
 
 export function openDatabase(dbPath: string): Database.Database {
@@ -1784,6 +1788,7 @@ export interface TaskRow {
   externalRef: string | null;
   body: string | null;
   level: string;
+  kind: 'code' | 'asset';
   modelChain: string | null;
   baseRef: string | null;
   branch: string | null;
@@ -2528,6 +2533,7 @@ export class TaskRepo {
     externalRef?: string | null;
     body?: string;
     level?: string;
+    kind?: 'code' | 'asset';
     modelChain?: string;
     baseRef?: string;
     branch?: string;
@@ -2553,8 +2559,8 @@ export class TaskRepo {
       : (row.statusChangedAtEstimated ?? 0);
     this.db
       .prepare(
-        `INSERT INTO tasks (id, projectId, slug, title, externalRef, body, level, modelChain, baseRef, branch, dependsOn, status, waitReason, worktreePath, doneReport, blockedReport, diffStat, sourceRef, batchId, creationSessionId, creationGoal, statusChangedAt, statusChangedAtEstimated)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO tasks (id, projectId, slug, title, externalRef, body, level, kind, modelChain, baseRef, branch, dependsOn, status, waitReason, worktreePath, doneReport, blockedReport, diffStat, sourceRef, batchId, creationSessionId, creationGoal, statusChangedAt, statusChangedAtEstimated)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         row.id,
@@ -2564,6 +2570,7 @@ export class TaskRepo {
         row.externalRef || null,
         row.body || null,
         row.level || 'easy',
+        row.kind || 'code',
         row.modelChain || null,
         row.baseRef || null,
         row.branch || null,

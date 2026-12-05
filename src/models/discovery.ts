@@ -13,26 +13,27 @@ export interface DiscoveredModelItem {
   id: string;
   name: string;
   engine: 'agy' | 'codex' | 'claude';
+  capability: 'text' | 'image';
   verified: boolean;
 }
 
 export const DEFAULT_AGY_DISCOVERED_MODELS: DiscoveredModelItem[] = [
-  { id: 'gemini-3.8-flash-high', name: 'Gemini 3.8 Flash (High)', engine: 'agy', verified: false },
-  { id: 'gemini-3.8-flash-medium', name: 'Gemini 3.8 Flash (Medium)', engine: 'agy', verified: false },
-  { id: 'gemini-3.8-flash-low', name: 'Gemini 3.8 Flash (Low)', engine: 'agy', verified: false },
-  { id: 'claude-sonnet-4-6', name: 'Claude Sonnet 4.6 (Thinking)', engine: 'agy', verified: false },
-  { id: 'claude-opus-4-6-thinking', name: 'Claude Opus 4.6 (Thinking)', engine: 'agy', verified: false },
-  { id: 'gpt-oss-120b-medium', name: 'GPT-OSS 120B (Medium)', engine: 'agy', verified: false },
+  { id: 'gemini-3.8-flash-high', name: 'Gemini 3.8 Flash (High)', engine: 'agy', capability: 'text', verified: false },
+  { id: 'gemini-3.8-flash-medium', name: 'Gemini 3.8 Flash (Medium)', engine: 'agy', capability: 'text', verified: false },
+  { id: 'gemini-3.8-flash-low', name: 'Gemini 3.8 Flash (Low)', engine: 'agy', capability: 'text', verified: false },
+  { id: 'claude-sonnet-4-6', name: 'Claude Sonnet 4.6 (Thinking)', engine: 'agy', capability: 'text', verified: false },
+  { id: 'claude-opus-4-6-thinking', name: 'Claude Opus 4.6 (Thinking)', engine: 'agy', capability: 'text', verified: false },
+  { id: 'gpt-oss-120b-medium', name: 'GPT-OSS 120B (Medium)', engine: 'agy', capability: 'text', verified: false },
 ];
 
 export const DEFAULT_CODEX_DISCOVERED_MODELS: DiscoveredModelItem[] = [
-  { id: 'codex:gpt-5.6-luna', name: 'GPT-5.6-Luna', engine: 'codex', verified: false },
+  { id: 'codex:gpt-5.6-luna', name: 'GPT-5.6-Luna', engine: 'codex', capability: 'text', verified: false },
 ];
 
 export const DEFAULT_CLAUDE_DISCOVERED_MODELS: DiscoveredModelItem[] = [
-  { id: 'sonnet', name: 'Claude Sonnet', engine: 'claude', verified: false },
-  { id: 'opus', name: 'Claude Opus', engine: 'claude', verified: false },
-  { id: 'haiku', name: 'Claude Haiku', engine: 'claude', verified: false },
+  { id: 'sonnet', name: 'Claude Sonnet', engine: 'claude', capability: 'text', verified: false },
+  { id: 'opus', name: 'Claude Opus', engine: 'claude', capability: 'text', verified: false },
+  { id: 'haiku', name: 'Claude Haiku', engine: 'claude', capability: 'text', verified: false },
 ];
 
 export function getDefaultModelsForEngine(engine: string): DiscoveredModelItem[] {
@@ -62,7 +63,7 @@ export function parseAgyModelsOutput(output: string): DiscoveredModelItem[] {
 
     const id = match[1].trim();
     const name = match[2]?.trim() || id;
-    result.push({ id, name, engine: 'agy', verified: true });
+    result.push({ id, name, engine: 'agy', capability: 'text', verified: true });
   }
   return result;
 }
@@ -128,7 +129,7 @@ export function parseCodexModelsData(raw: unknown): DiscoveredModelItem[] {
 
     const id = slug.startsWith('codex:') ? slug : `codex:${slug}`;
     const name = typeof m.display_name === 'string' && m.display_name.trim() ? m.display_name.trim() : slug;
-    result.push({ id, name, engine: 'codex', verified: true });
+    result.push({ id, name, engine: 'codex', capability: 'text', verified: true });
   }
 
   return result;
@@ -236,7 +237,7 @@ export function parseClaudeModelCatalog(raw: unknown): DiscoveredModelItem[] {
         ? m.short_name.trim()
         : id;
 
-    result.push({ id, name, engine: 'claude', verified: true });
+    result.push({ id, name, engine: 'claude', capability: 'text', verified: true });
   }
 
   return result;
@@ -247,9 +248,9 @@ export async function discoverClaudeModels(
   options?: { customHome?: string },
 ): Promise<DiscoveredModelItem[]> {
   const baseAliases = (verified: boolean): DiscoveredModelItem[] => [
-    { id: 'sonnet', name: 'Claude Sonnet', engine: 'claude', verified },
-    { id: 'opus', name: 'Claude Opus', engine: 'claude', verified },
-    { id: 'haiku', name: 'Claude Haiku', engine: 'claude', verified },
+    { id: 'sonnet', name: 'Claude Sonnet', engine: 'claude', capability: 'text', verified },
+    { id: 'opus', name: 'Claude Opus', engine: 'claude', capability: 'text', verified },
+    { id: 'haiku', name: 'Claude Haiku', engine: 'claude', capability: 'text', verified },
   ];
 
   const home = options?.customHome || profile.home || (process.env.VITEST ? undefined : os.homedir());

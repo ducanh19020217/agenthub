@@ -25,6 +25,8 @@ import { getPlatform } from './platform/index.js';
 import { cmdVersion, cmdUpdate, cmdUninstallService, compareSemver } from './update.js';
 import { PerfCollector, formatPerfTable } from './perf.js';
 import { projectWorktreeRoots } from './projects/paths.js';
+import { projectSettings } from './projects/settings.js';
+import { isImageModel, isKnownModel } from './quota/index.js';
 
 export { cmdVersion, cmdUpdate, cmdUninstallService, compareSemver };
 import { assertWorkerMayControlHub } from './worker-guard.js';
@@ -1306,12 +1308,13 @@ async function cmdTask(
       const projectId = extraArgs[0];
       const slug = extraArgs[1];
       if (!projectId || !slug) {
-        console.error('Cách dùng: agenthub task add <project> <slug> --title "..." --level easy|hard [--body-file ...]');
+        console.error('Cách dùng: agenthub task add <project> <slug> --title "..." --level easy|hard [--kind code|asset] [--body-file ...]');
         process.exit(1);
       }
 
       const title = getArg(extraArgs, '--title') || slug;
       const level = getArg(extraArgs, '--level') || 'easy';
+      const kind = getArg(extraArgs, '--kind') || 'code';
       const bodyFile = getArg(extraArgs, '--body-file');
       const depends = getArg(extraArgs, '--depends');
       const shouldStart = extraArgs.includes('--start');
@@ -1324,6 +1327,18 @@ async function cmdTask(
 
       const taskId = `${projectId}/${slug}`;
       const dependsOn = depends ? depends.split(',').map((d) => d.trim()) : [];
+      if (kind !== 'code' && kind !== 'asset') throw new Error('--kind phải là code hoặc asset');
+      const project = ctx.projectRepo.get(projectId);
+      if (!project) throw new Error(`Project "${projectId}" không tồn tại`);
+      const assets = projectSettings(project).assets;
+      if (kind === 'asset' && !assets.enabled) throw new Error('Tạo asset task không được phép vì assets.enabled đang tắt trong cài đặt project.');
+      const chainArg = getArg(extraArgs, '--model-chain');
+      const modelChain = chainArg
+        ? chainArg.split(',').map((item) => item.trim()).filter(Boolean)
+        : kind === 'asset' ? (assets.modelChain.length ? assets.modelChain : config.imageModelChain) : undefined;
+      if (modelChain?.some((model) => kind === 'asset' ? (!isImageModel(model) || !isKnownModel(model)) : isImageModel(model))) {
+        throw new Error('modelChain không phù hợp với --kind.');
+      }
 
       ctx.taskRepo.insert({
         id: taskId,
@@ -1332,6 +1347,8 @@ async function cmdTask(
         title,
         body,
         level,
+        kind: kind as 'code' | 'asset',
+        modelChain: modelChain ? JSON.stringify(modelChain) : undefined,
         dependsOn,
         status: shouldStart ? 'queued' : 'draft',
       });

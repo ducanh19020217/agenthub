@@ -37,6 +37,11 @@ export interface QuotaDetection {
   resetSeconds?: number;
 }
 
+/** Text model used by agy while the requested image model is selected in the prompt. */
+export const ASSET_AGY_WORKER_MODEL = 'gemini-3.8-flash-high';
+/** Codex worker model for normal `codex exec`; `image:codex:*` is a tool request label. */
+export const ASSET_CODEX_WORKER_MODEL = 'gpt-5.6-luna';
+
 export interface AuthDetection {
   expired: boolean;
 }
@@ -90,7 +95,7 @@ export function parseAbsoluteResetTime(text: string, now = new Date()): number |
   return seconds > 0 ? seconds : null;
 }
 
-export function parseResetTime(text: string): number {
+export function parseResetTimeOrNull(text: string): number | null {
   const absolute = parseAbsoluteResetTime(text);
   if (absolute !== null) return absolute + 60; // add 60s buffer
 
@@ -118,7 +123,11 @@ export function parseResetTime(text: string): number {
     }
   }
 
-  return 18000; // default 5 hours
+  return null;
+}
+
+export function parseResetTime(text: string): number {
+  return parseResetTimeOrNull(text) ?? 18000; // default 5 hours
 }
 
 /**
@@ -164,7 +173,7 @@ export class AgyEngine implements Engine {
       '-p',
       prompt,
       '--model',
-      opts.model,
+      opts.model.startsWith('image:agy:') ? ASSET_AGY_WORKER_MODEL : opts.model,
       '--dangerously-skip-permissions',
       '--print-timeout',
       '0',
@@ -242,11 +251,15 @@ export class AgyEngine implements Engine {
     // Check for quota exhaustion patterns
     if (
       /RESOURCE_EXHAUSTED.*429/i.test(tail) ||
-      /exhausted your quota/i.test(tail)
+      /exhausted your quota/i.test(tail) ||
+      /image generation limit|image quota|reached your image generation limit|usage limit.{0,40}image/i.test(tail) ||
+      (/RESOURCE_EXHAUSTED/i.test(tail) && /image/i.test(tail)) ||
+      (/(?:rate limit|\b429\b)/i.test(tail) && /image/i.test(tail))
     ) {
+      const resetSeconds = parseResetTimeOrNull(tail);
       return {
         exhausted: true,
-        resetSeconds: parseResetTime(tail),
+        ...(resetSeconds !== null ? { resetSeconds } : {}),
       };
     }
     return { exhausted: false };
@@ -485,7 +498,7 @@ export class CodexEngine implements Engine {
     }
 
     // Extract model name: "codex:gpt-5.6-luna" → "gpt-5.6-luna"
-    let model = opts.model;
+    let model = opts.model.startsWith('image:codex:') ? ASSET_CODEX_WORKER_MODEL : opts.model;
     if (model.startsWith('codex:')) {
       model = model.substring(6);
     }
@@ -623,10 +636,12 @@ export class CodexEngine implements Engine {
 
   detectQuota(logTail: string): QuotaDetection {
     const tail = lastNLines(logTail, 8);
-    if (/usage limit|rate limit|insufficient_quota|\b429\b/i.test(tail)) {
+    if (/usage limit|rate limit|insufficient_quota|\b429\b|image generation limit|image quota|reached your image generation limit/i.test(tail) ||
+        (/RESOURCE_EXHAUSTED/i.test(tail) && /image/i.test(tail)) || (/(?:rate limit|\b429\b)/i.test(tail) && /image/i.test(tail))) {
+      const resetSeconds = parseResetTimeOrNull(tail);
       return {
         exhausted: true,
-        resetSeconds: parseResetTime(tail),
+        ...(resetSeconds !== null ? { resetSeconds } : {}),
       };
     }
     return { exhausted: false };

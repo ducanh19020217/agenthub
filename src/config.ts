@@ -500,6 +500,8 @@ export interface AgentHubConfig {
     hard: string[];
     easy: string[];
   };
+  imageModelChain: string[];
+  imageQuotaResetSeconds: number;
   defaultTimeout: number;
   focus: {
     projectId: string | null;
@@ -576,12 +578,15 @@ const DEFAULT_MODEL_CHAINS = {
   hard: ['codex:gpt-5.6-luna', 'gemini-3.8-flash-high'],
   easy: ['gemini-3.8-flash-medium', 'codex:gpt-5.6-luna'],
 };
+export const DEFAULT_IMAGE_MODEL_CHAIN = ['image:agy:gemini-nano-banana-2.1', 'image:agy:gemini-2.5-flash-image', 'image:codex:gpt-image'];
 
 export function saveConfig(
   hubHome: string,
   patch: Partial<{
     modelChainHard: string[];
     modelChainEasy: string[];
+    imageModelChain: string[];
+    imageQuotaResetSeconds: number;
     defaultTimeout: number;
     focus?: Partial<AgentHubConfig['focus']>;
     multiplePerProvider?: boolean;
@@ -811,6 +816,8 @@ export function updateConfigInMemory(
   patch: Partial<{
     modelChainHard: string[];
     modelChainEasy: string[];
+    imageModelChain: string[];
+    imageQuotaResetSeconds: number;
     defaultTimeout: number;
     focus?: Partial<AgentHubConfig['focus']>;
     multiplePerProvider?: boolean;
@@ -870,6 +877,8 @@ export function updateConfigInMemory(
   if (patch.modelChainEasy) {
     config.defaultModelChains.easy = [...patch.modelChainEasy];
   }
+  if (patch.imageModelChain) config.imageModelChain = [...patch.imageModelChain];
+  if (patch.imageQuotaResetSeconds !== undefined) config.imageQuotaResetSeconds = patch.imageQuotaResetSeconds;
   if (patch.defaultTimeout !== undefined) {
     config.defaultTimeout = patch.defaultTimeout;
   }
@@ -1443,6 +1452,12 @@ export function loadConfig(overrideHome?: string): AgentHubConfig {
       hard: (userConfig as Record<string, unknown>).modelChainHard as string[] || [...DEFAULT_MODEL_CHAINS.hard],
       easy: (userConfig as Record<string, unknown>).modelChainEasy as string[] || [...DEFAULT_MODEL_CHAINS.easy],
     },
+    imageModelChain: Array.isArray((userConfig as Record<string, unknown>).imageModelChain)
+      ? (userConfig as Record<string, unknown>).imageModelChain as string[]
+      : [...DEFAULT_IMAGE_MODEL_CHAIN],
+    imageQuotaResetSeconds: typeof (userConfig as Record<string, unknown>).imageQuotaResetSeconds === 'number'
+      ? (userConfig as Record<string, unknown>).imageQuotaResetSeconds as number
+      : 3600,
     defaultTimeout: (userConfig.defaultTimeout as number) || 3 * 60 * 60,
     focus: {
       projectId: typeof rawFocus.projectId === 'string' ? rawFocus.projectId : null,

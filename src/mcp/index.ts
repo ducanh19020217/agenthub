@@ -855,6 +855,7 @@ export function createMcpServer(options?: McpServerOptions): McpServer {
       title: z.string().describe('Tiêu đề task'),
       body: z.string().describe('Đề bài task dạng markdown'),
       level: z.enum(['easy', 'hard']).optional().describe('Độ khó của task (easy hoặc hard)'),
+      kind: z.enum(['code', 'asset']).optional().describe('Loại task: code hoặc asset'),
       dependsOn: z.array(z.string()).optional().describe('Danh sách ID các task phụ thuộc'),
       baseRef: z.string().optional().describe('Git base ref'),
       branch: z.string().optional().describe('Git branch cho task'),

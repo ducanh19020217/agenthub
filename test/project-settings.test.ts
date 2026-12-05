@@ -26,6 +26,15 @@ describe('project settings parsing', () => {
   });
   it('defaults reproduce the behaviour from before settings existed', () => {
     expect(DEFAULT_PROJECT_SETTINGS).toEqual({
+      assets: {
+        enabled: false,
+        outputDir: 'assets/generated',
+        size: '1024x1024',
+        format: 'png',
+        stylePrompt: '',
+        modelChain: [],
+        allowedProfiles: [],
+      },
       commitConvention: {
         branchTemplate: 'agenthub/{slug}',
         commitTemplate: '{type}: {summary}',

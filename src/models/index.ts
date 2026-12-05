@@ -64,6 +64,7 @@ export class ModelDiscoveryService {
           id: c.modelId,
           name: c.modelName || c.modelId,
           engine: c.engine as 'agy' | 'codex' | 'claude',
+          capability: 'text',
           verified: false,
         }));
       }
@@ -110,6 +111,7 @@ export class ModelDiscoveryService {
           id: c.modelId,
           name: c.modelName || c.modelId,
           engine: c.engine as 'agy' | 'codex' | 'claude',
+          capability: 'text',
           verified: Boolean(c.verified),
         }));
       }

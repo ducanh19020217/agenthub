@@ -37,12 +37,14 @@ describe('Model Discovery Parsers', () => {
       id: 'gemini-3.8-flash-high',
       name: 'Gemini 3.8 Flash (High)',
       engine: 'agy',
+      capability: 'text',
       verified: true,
     });
     expect(result[1]).toEqual({
       id: 'gemini-3.8-flash-medium',
       name: 'Gemini 3.8 Flash (Medium)',
       engine: 'agy',
+      capability: 'text',
       verified: true,
     });
     expect(result[2].id).toBe('claude-sonnet-4-6');
@@ -86,12 +88,14 @@ describe('Model Discovery Parsers', () => {
       id: 'codex:gpt-6.1-sol',
       name: 'GPT-6.1-Sol',
       engine: 'codex',
+      capability: 'text',
       verified: true,
     });
     expect(result[1]).toEqual({
       id: 'codex:gpt-5.6-luna',
       name: 'GPT-5.6-Luna',
       engine: 'codex',
+      capability: 'text',
       verified: true,
     });
   });
@@ -114,12 +118,14 @@ describe('Model Discovery Parsers', () => {
       id: 'claude-opus-5-5',
       name: 'Opus 5.5',
       engine: 'claude',
+      capability: 'text',
       verified: true,
     });
     expect(result[1]).toEqual({
       id: 'claude-sonnet-5-5',
       name: 'Sonnet 5.5',
       engine: 'claude',
+      capability: 'text',
       verified: true,
     });
   });

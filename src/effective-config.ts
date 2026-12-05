@@ -14,6 +14,16 @@ export interface EffectiveValue<T> {
 }
 
 export interface EffectiveConfigResponse {
+  assets: {
+    enabled: EffectiveValue<boolean>;
+    outputDir: EffectiveValue<string>;
+    size: EffectiveValue<string>;
+    format: EffectiveValue<'png' | 'jpg' | 'webp'>;
+    stylePrompt: EffectiveValue<string>;
+    modelChain: EffectiveValue<string[]>;
+    allowedProfiles: EffectiveValue<string[]>;
+    quotaResetSeconds: EffectiveValue<number>;
+  };
   brain: {
     mode: EffectiveValue<string>;
     permissions: EffectiveValue<string>;
@@ -50,6 +60,12 @@ export function computeEffectiveConfig(service: ServiceForEffectiveConfig, proje
   }
 
   const settings = projectSettings(project);
+  let rawAssets: Record<string, unknown> = {};
+  try {
+    const rawSettings = project.settings ? JSON.parse(project.settings) as Record<string, unknown> : {};
+    rawAssets = rawSettings.assets && typeof rawSettings.assets === 'object' ? rawSettings.assets as Record<string, unknown> : {};
+  } catch { /* invalid settings use defaults */ }
+  const assetSource = (field: string): ConfigSource => Object.hasOwn(rawAssets, field) ? 'project' : 'global';
   const department = project.departmentId ? service.departmentRepo?.get(project.departmentId) : undefined;
   const globalConfig = service.config;
 
@@ -186,6 +202,16 @@ export function computeEffectiveConfig(service: ServiceForEffectiveConfig, proje
   const preset = detectProjectPreset(project, globalConfig, department);
 
   return {
+    assets: {
+      enabled: { value: settings.assets.enabled, source: assetSource('enabled') },
+      outputDir: { value: settings.assets.outputDir, source: assetSource('outputDir') },
+      size: { value: settings.assets.size, source: assetSource('size') },
+      format: { value: settings.assets.format, source: assetSource('format') },
+      stylePrompt: { value: settings.assets.stylePrompt, source: assetSource('stylePrompt') },
+      modelChain: { value: settings.assets.modelChain.length ? settings.assets.modelChain : [...globalConfig.imageModelChain], source: settings.assets.modelChain.length ? 'project' : 'global' },
+      allowedProfiles: { value: settings.assets.allowedProfiles, source: assetSource('allowedProfiles') },
+      quotaResetSeconds: { value: globalConfig.imageQuotaResetSeconds, source: 'global' },
+    },
     brain: {
       mode,
       permissions,

@@ -21,6 +21,7 @@ import {
   TaskNoteRepo,
   TrackerItemRepo,
   ProfileModelRepo,
+  ProjectRow,
 } from '../db/index.js';
 import { projectSettings } from '../projects/settings.js';
 import { isTriageTaskSlug, parseTriageAnalysis } from '../integrations/openproject/triage.js';
@@ -28,7 +29,7 @@ import { renderCommitTemplate, renderTaskBranch, taskCommitRef } from '../commit
 import { isProjectWorktreeRootAccessible, projectWorktreeRoot, projectWorktreeRoots } from '../projects/paths.js';
 import { Engine, AgyEngine, CodexEngine } from '../engines/index.js';
 import { findAgyBin } from '../agy.js';
-import { getModelFamily, getModelEngine, isKnownModel, QuotaService, KNOWN_AGY_MODELS, KNOWN_CODEX_MODELS } from '../quota/index.js';
+import { getModelFamily, getModelEngine, isKnownModel, isImageModel, parseImageModel, QuotaService, KNOWN_AGY_MODELS, KNOWN_CODEX_MODELS, KNOWN_IMAGE_MODELS } from '../quota/index.js';
 import { DEFAULT_CODEX_DISCOVERED_MODELS, DEFAULT_CLAUDE_DISCOVERED_MODELS } from '../models/index.js';
 import { DependencyContext, isDeletableWorktreePath, WorktreeService } from '../worktrees/index.js';
 import { ensureWorktreeNodeModules, nodeModulesCacheSummary, pruneNodeModulesCache } from '../cache.js';
@@ -582,6 +583,10 @@ export class Scheduler {
     const blockedUntil = (this.unavailableProfileModels as Map<string, number> | undefined)?.get(unavailableModelKey(profileName, model));
     if (blockedUntil !== undefined && blockedUntil > Date.now()) return false;
     if (profile.authState === 'not_logged_in') return false;
+    if (isImageModel(model)) {
+      const image = parseImageModel(model);
+      return Boolean(image && image.engine === profile.engine && KNOWN_IMAGE_MODELS.has(model) && isProfileLoggedIn(profile));
+    }
 
     if (this.profileModelRepo) {
       const rows = this.profileModelRepo.getForProfile(profileName);
@@ -1908,6 +1913,24 @@ export class Scheduler {
         return;
       }
       this.taskRepo.update(taskId, { status: 'review', transientRetries: 0, notBefore: null, reviewStep: 0 });
+      if (currentTask.kind === 'asset') {
+        const feedback = this.validateAssetTask(currentTask, project);
+        if (feedback) {
+          this.reviewRepo?.insert({ id: crypto.randomUUID(), taskId, verdict: 'changes_requested', feedback, actor: 'asset-validator', engine: null, profileName: null });
+          this.reviewTask(taskId, 'changes_requested', feedback, 'asset-validator', 'operational');
+        } else {
+          const chain = this.reviewChainForTask(currentTask);
+          this.reviewRepo?.insert({
+            id: crypto.randomUUID(), taskId, verdict: 'approved',
+            feedback: 'Asset validation passed: image files are confined to the configured output directory and have valid image signatures.',
+            actor: 'asset-validator', engine: null, profileName: null,
+          });
+          this.taskRepo.update(taskId, { reviewStep: chain.length });
+          this.eventBus.emit('task.review_ready', taskId, { reviewChainComplete: true, checksPassed: checks.passed, assetValidation: 'passed' });
+        }
+        if (!this.stopped) this.triggerTick();
+        return;
+      }
       if (this.reviewChainForTask(currentTask).length === 0) {
         this.emitReviewReadyIfReview(taskId, {
           reviewChainComplete: true,
@@ -1919,6 +1942,34 @@ export class Scheduler {
       }
     }
     if (!this.stopped) this.triggerTick();
+  }
+
+  validateAssetTask(task: TaskRow, project: ProjectRow | undefined): string | null {
+    if (!task.worktreePath || !project) return 'Asset validation failed: task worktree or project is unavailable.';
+    const outputDir = projectSettings(project).assets.outputDir.replace(/\\/g, '/').replace(/\/$/, '');
+    const base = task.baseRef || project.defaultBranch || 'main';
+    const branch = task.branch || `agenthub/${task.slug}`;
+    try {
+      const changed = execFileSync('git', ['diff', '--name-only', '--no-renames', '-z', `${base}...${branch}`], { cwd: task.worktreePath, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).split('\0').filter(Boolean);
+      const outside = changed.filter((file) => file !== outputDir && !file.startsWith(`${outputDir}/`));
+      if (outside.length) return `Asset validation failed: files changed outside ${outputDir}: ${outside.join(', ')}`;
+      const changedOrAdded = execFileSync('git', ['diff', '--name-only', '--no-renames', '--diff-filter=ACMRT', '-z', `${base}...${branch}`], { cwd: task.worktreePath, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).split('\0').filter(Boolean);
+      const outputs = changedOrAdded.filter((file) => file.startsWith(`${outputDir}/`));
+      if (outputs.length === 0) return `Asset validation failed: no files were added or changed under ${outputDir}.`;
+      for (const file of outputs) {
+        const imagePath = path.join(task.worktreePath, file);
+        if (!fs.lstatSync(imagePath).isFile()) return `Asset validation failed: ${file} is not a regular image file.`;
+        const bytes = fs.readFileSync(imagePath);
+        const png = bytes.length >= 8 && bytes.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
+        const jpeg = bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
+        const webp = bytes.length >= 12 && bytes.toString('ascii', 0, 4) === 'RIFF' && bytes.toString('ascii', 8, 12) === 'WEBP';
+        const gif = bytes.length >= 6 && /^GIF8[79]a$/.test(bytes.toString('ascii', 0, 6));
+        if (bytes.length === 0 || !(png || jpeg || webp || gif)) return `Asset validation failed: ${file} is empty or does not have a valid PNG/JPEG/WEBP/GIF signature.`;
+      }
+      return null;
+    } catch (error) {
+      return `Asset validation failed: cannot inspect task diff (${error instanceof Error ? error.message : String(error)}).`;
+    }
   }
 
   /** A check can only follow the latest worker completion, never a caller's stale run id. */
@@ -2937,7 +2988,9 @@ export class Scheduler {
         const quotaResult = rt.engine.detectQuota(logTail);
         if (quotaResult.exhausted) {
           const family = getModelFamily(rt.model);
-          const resetSeconds = quotaResult.resetSeconds || 18000;
+          const resetSeconds = quotaResult.resetSeconds ?? (isImageModel(rt.model)
+            ? (this.config.imageQuotaResetSeconds || 3600)
+            : 18000);
           this.runRepo.finish(rt.runId, 'quota', Math.floor(Date.now() / 1000) + resetSeconds);
 
           // Mark quota for profile and same-email profiles
@@ -4332,8 +4385,11 @@ export class Scheduler {
       // Find suitable profiles
       const profiles = this.profileRepo.getEnabled().filter((p) =>
         (!p.authState || p.authState === 'ok') && this.profileAllowedForDepartment(p.name, departmentId));
+      const project = task.kind === 'asset' ? this.projectRepo.get(task.projectId) : undefined;
+      const allowedAssetProfiles = project ? projectSettings(project).assets.allowedProfiles : [];
       const eligibleProfiles = profiles.filter((profile) => {
         if (profile.engine !== engineId) return false;
+        if (allowedAssetProfiles.length > 0 && !allowedAssetProfiles.includes(profile.name)) return false;
         if (!this.profileHasModel(profile.name, model)) return false;
         if (this.quotaService.isExhausted(profile.name, family)) return false;
         if (this.isProfileBusy(profile.name)) return false;
@@ -4458,7 +4514,11 @@ export class Scheduler {
       }
     }
     const defaults = this.config.defaultModelChains;
-    const defaultChain = (task.level === 'hard' ? defaults?.hard : defaults?.easy) || [];
+    const project = task.kind === 'asset' ? this.projectRepo.get(task.projectId) : undefined;
+    const projectImageChain = project ? projectSettings(project).assets.modelChain : [];
+    const defaultChain = task.kind === 'asset'
+      ? (projectImageChain.length ? projectImageChain : this.config.imageModelChain || [])
+      : ((task.level === 'hard' ? defaults?.hard : defaults?.easy) || []);
     if (chain.length === 0) chain = defaultChain;
     const usable = this.filterUsableModels(task, chain);
     // A task chain made only of models no engine knows must not fail the task: use the defaults.
@@ -4814,6 +4874,13 @@ export class Scheduler {
         isBug,
       });
     }
+    let workerTaskBody = task.body || task.title;
+    if (task.kind === 'asset') {
+      const assets = projectSettings(project).assets;
+      const outputDir = path.join(worktreePath, assets.outputDir);
+      fs.mkdirSync(outputDir, { recursive: true });
+      workerTaskBody += `\n\n## Image asset generation\nUse the engine's image generation tool to create the requested image asset(s). Prefer image model \`${model}\`. Requested size: ${assets.size}; format: ${assets.format}. Style prompt: ${assets.stylePrompt || '(none supplied)'}. Save all generated files under \`${assets.outputDir}\` in this worktree, creating subdirectories if needed. Use descriptive kebab-case filenames. Do not modify code or other files. Then commit the image files using the repository's normal commit protocol.`;
+    }
     if (task.resume) {
       prompt += '\n\nTask đã làm dở – kiểm tra git log/status rồi làm tiếp, không làm lại.';
     }
@@ -4821,7 +4888,7 @@ export class Scheduler {
     // A retry reuses the worktree. Remove any marker left by an earlier run
     // before the new worker gets a chance to finish.
     this.clearWorkerMarkers(worktreePath);
-    this.writeTaskFiles({ ...task, worktreePath }, task.body || task.title, !!task.resume);
+    this.writeTaskFiles({ ...task, worktreePath }, workerTaskBody, !!task.resume);
 
     // Create run record
     const runId = crypto.randomUUID();

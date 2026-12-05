@@ -104,6 +104,15 @@ export const PublishSettingsInputSchema = z.object({
 });
 
 export const ProjectSettingsSchema = z.object({
+  assets: z.object({
+    enabled: z.boolean().default(false),
+    outputDir: z.string().min(1).refine(isSafeProjectRelativePath, 'phải là đường dẫn tương đối an toàn trong project').default('assets/generated'),
+    size: z.string().regex(/^\d{2,5}x\d{2,5}$/, 'Kích thước phải có dạng WxH').default('1024x1024'),
+    format: z.enum(['png', 'jpg', 'webp']).default('png'),
+    stylePrompt: z.string().max(2000).default(''),
+    modelChain: z.array(z.string().regex(/^image:(agy|codex):[^\s:][^\s]*$/)).default([]),
+    allowedProfiles: z.array(z.string().min(1)).default([]),
+  }).default({ outputDir: 'assets/generated' }),
   remoteDeploy: RemoteDeploySettingsSchema.default({}),
   openproject: z.object({
     enabled: z.boolean().default(false),
@@ -135,7 +144,7 @@ export const ProjectSettingsSchema = z.object({
     dailyTokenBudget: z.number().int().min(0).optional(),
     maxTurnsPerHour: z.number().int().positive().optional(),
   }).default({}),
-  preset: z.enum(['safe', 'balanced', 'auto', 'custom']).optional(),
+  preset: z.enum(['safe', 'balanced', 'auto', 'game', 'custom']).optional(),
   autoFixOnFail: z.boolean().optional(),
   planning: z.object({
     requireApproval: z.boolean().optional(),
@@ -188,6 +197,15 @@ export type ProjectSettings = z.infer<typeof ProjectSettingsSchema>;
 
 /** Input accepted by the API: every section and field optional; merged over the stored settings. */
 export const ProjectSettingsInputSchema = z.object({
+  assets: z.object({
+    enabled: z.boolean().optional(),
+    outputDir: z.string().min(1).refine(isSafeProjectRelativePath, 'phải là đường dẫn tương đối an toàn trong project').optional(),
+    size: z.string().regex(/^\d{2,5}x\d{2,5}$/, 'Kích thước phải có dạng WxH').optional(),
+    format: z.enum(['png', 'jpg', 'webp']).optional(),
+    stylePrompt: z.string().max(2000).optional(),
+    modelChain: z.array(z.string().regex(/^image:(agy|codex):[^\s:][^\s]*$/)).optional(),
+    allowedProfiles: z.array(z.string().min(1)).optional(),
+  }).optional(),
   remoteDeploy: ProjectSettingsSchema.shape.remoteDeploy.removeDefault().partial().optional(),
   openproject: ProjectSettingsSchema.shape.openproject.removeDefault().partial().optional(),
   gitea: ProjectSettingsSchema.shape.gitea.removeDefault().partial().optional(),
@@ -201,7 +219,7 @@ export const ProjectSettingsInputSchema = z.object({
   references: z.array(ReferenceSchema).max(20).optional(),
   reviewChecklist: z.array(z.string().min(1).max(500).refine(isSafeProjectRelativePath, 'phải là đường dẫn tương đối trong project, không được chứa ..')).max(5).optional(),
   notifications: ProjectSettingsSchema.shape.notifications.removeDefault().partial().optional(),
-  preset: z.enum(['safe', 'balanced', 'auto', 'custom']).optional(),
+  preset: z.enum(['safe', 'balanced', 'auto', 'game', 'custom']).optional(),
   autoFixOnFail: z.boolean().optional(),
   planning: z.object({
     requireApproval: z.boolean().optional(),
@@ -288,6 +306,7 @@ export function mergeProjectSettings(current: ProjectSettings, input: ProjectSet
   } : baseGitea;
 
   const res = ProjectSettingsSchema.parse({
+    assets: { ...current.assets, ...input.assets },
     preset: input.preset !== undefined ? input.preset : current.preset,
     autoFixOnFail: input.autoFixOnFail !== undefined ? input.autoFixOnFail : current.autoFixOnFail,
     planning: input.planning !== undefined ? (input.planning ? { ...current.planning, ...input.planning } : undefined) : current.planning,

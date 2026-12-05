@@ -99,3 +99,12 @@ Sau khi đối chiếu với `docs/PLAN.md` (mục 3.7) và thực tế frontend
 3. **Cập nhật tài liệu `docs/PLAN.md` mục 3.7 cho `/api/config`**:
    - Hiện tại: bảng endpoint trong mục 3.7 chưa có `GET/PUT /api/config`. DEC-001 từng đề xuất format nested `{ modelChains: { hard, easy }, runTimeoutHours }`, nhưng backend `a1-api-mcp` đã cài đặt format phẳng `{ modelChainHard, modelChainEasy, defaultTimeout }` (tính bằng giây).
    - Đề xuất: Cập nhật mục 3.7 trong `docs/PLAN.md` phản ánh chính thức endpoint `GET/PUT /api/config` theo schema phẳng của backend hiện tại.
+
+## 5. Hợp đồng tạo tài sản ảnh
+
+- `GET /api/models` vẫn giữ `models[]` chỉ gồm model văn bản và bổ sung `capability`, `imageModels` (chỉ model ảnh khả dụng từ profile agy/codex), cùng `imageSupport { available, reason, profiles }`.
+- `GET /api/projects/:id/effective-config` bổ sung `assets`, gồm các giá trị hiệu lực và `source` (`global`, `department`, `project`) cho cấu hình tạo ảnh.
+- `projects.settings.assets` lưu cấu hình riêng dự án: `enabled`, `outputDir`, `size`, `format`, `stylePrompt`, `modelChain`, `allowedProfiles`. Chuỗi model rỗng kế thừa cấu hình chung; danh sách profile rỗng cho phép mọi profile.
+- `/api/config` hỗ trợ `imageModelChain` và `imageQuotaResetSeconds`.
+- Tạo task nhận `kind: 'code' | 'asset'` (mặc định `code`). Asset chỉ nhận ID model ảnh, yêu cầu assets bật trong dự án; task trả về có `kind`.
+- Quota marks `image-agy` và `image-codex` là quota ảnh.

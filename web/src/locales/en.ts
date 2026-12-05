@@ -423,6 +423,7 @@ export const en: typeof vi = {
     createError: 'Failed to create task',
     modelChainLabel: 'Model chain (comma-separated)',
     modelChainHint: 'Leave blank to use the default chain.',
+    kindLabel: 'Task type',
     externalRefLabel: 'External reference',
     externalRefPlaceholder: 'e.g. PROJ-45, OP-123',
     mergeWarningTitle: 'Task created, but merge configuration is incomplete',
@@ -666,6 +667,7 @@ export const en: typeof vi = {
     ready: 'Ready',
     clearQuota: 'Clear',
     quotaLocked: 'Locked {family} until {time}',
+    imageQuotaLabel: 'Image ({engine})',
     removeQuota: 'Remove',
     confirmRemoveQuota: 'Are you sure you want to remove quota lock for {family}?',
     removeQuotaSuccess: 'Successfully removed quota lock for {family}',
@@ -1201,6 +1203,7 @@ export const en: typeof vi = {
     noProjectsInDept: 'No projects in this department yet.',
   },
   projects: {
+    assetsTitle: 'Image assets / Assets', assetsSubtitle: 'Configure image generation and output for this project.', imageSupportMissing: 'No logged-in agy/codex account supports image generation', assetsEnabled: 'Enable image generation', assetsOutputDir: 'Output directory', assetsSize: 'Image size', assetsFormat: 'Image format', assetsStyle: 'Style prompt', assetsModelChain: 'Image model chain (ordered)', assetsAllowedProfiles: 'Allowed profiles (empty = all)', effectiveAssets: 'Effective values', assetsPathInvalid: 'Output directory must be a safe project-relative path.',
     title: 'Project Management',
     subtitle: 'Register and configure software projects for AI workers to create worktrees and run tasks.',
     focusProject: 'Focus this project',

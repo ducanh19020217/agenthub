@@ -934,7 +934,7 @@ export const TaskDetailPage: React.FC = () => {
                 {t('taskDetail.level', { level: task.level })}
               </span>
             </div>
-            <h1 className="text-xl md:text-2xl font-bold tracking-tight">{task.title}</h1>
+            <h1 className="text-xl md:text-2xl font-bold tracking-tight">{task.title}{task.kind === 'asset' && <span className="ml-2 rounded bg-[var(--t-accent-bg)] px-1.5 py-0.5 align-middle text-[10px] font-semibold text-[var(--t-accent)]">Asset</span>}</h1>
             {task.externalRef && (task.externalUrl || task.externalRef.startsWith('http')) && <a href={task.externalUrl || task.externalRef} target="_blank" rel="noreferrer" className="mt-1 inline-flex items-center gap-1 text-xs text-[var(--t-accent)] hover:underline" data-testid="openproject-ticket-link">{task.externalUrl ? t('taskDetail.openTicket') : task.externalRef}<ExternalLink className="h-3 w-3" /></a>}
           </div>
         </div>

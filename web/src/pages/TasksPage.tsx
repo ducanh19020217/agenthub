@@ -671,7 +671,7 @@ export const TasksPage: React.FC = () => {
             { key: 'slug', title: t('tasks.slug'), sortable: true, sortValue: (task) => task.slug, render: (task) => <Link className="font-mono text-[var(--t-accent)] hover:underline" to={`/tasks/${encodeURIComponent(task.id.replace('/', '~'))}`}>{task.slug}</Link> },
             { key: 'title', title: t('tasks.title'), sortable: true, sortValue: (task) => task.title, render: (task) => (
               <div>
-                <span className="truncate block" title={task.title}>{task.title}</span>
+                <span className="truncate block" title={task.title}>{task.title}{task.kind === 'asset' && <span className="ml-2 rounded bg-[var(--t-accent-bg)] px-1.5 py-0.5 text-[10px] font-semibold text-[var(--t-accent)]">Asset</span>}</span>
                 {task.externalRef && (task.externalUrl || task.externalRef.startsWith('http')) && (
                   <a href={task.externalUrl || task.externalRef} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-xs text-[var(--t-accent)] hover:underline" data-testid="openproject-ticket-link">
                     {task.externalUrl ? t('taskDetail.openTicket') : task.externalRef}

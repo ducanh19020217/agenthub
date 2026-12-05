@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import Markdown from 'react-markdown';
-import { createTask, getProjects, getTasks, getConfig, getModelOptions, getOpenProjectSources } from '../api/client';
+import { createTask, getProjects, getTasks, getConfig, getModelOptions, getOpenProjectSources, getEffectiveConfig } from '../api/client';
 import { TaskLevel } from '../types/api';
 import { ArrowLeft, Eye, Edit3, Plus, AlertCircle } from 'lucide-react';
 import { useLocale } from '../context/LocaleContext';
@@ -23,6 +23,7 @@ export const CreateTaskPage: React.FC = () => {
   const [selectedDeps, setSelectedDeps] = useState<string[]>([]);
   const [startImmediately, setStartImmediately] = useState(false);
   const [modelChain, setModelChain] = useState<string[]>([]);
+  const [kind, setKind] = useState<'code' | 'asset'>('code');
   const [createTicket, setCreateTicket] = useState(false);
   const [activeTab, setActiveTab] = useState<'edit' | 'preview'>('edit');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -45,6 +46,9 @@ export const CreateTaskPage: React.FC = () => {
   const { data: modelOptions } = useQuery({ queryKey: ['model-options'], queryFn: getModelOptions });
   const { data: openProjectSources = [] } = useQuery({ queryKey: ['openproject-sources'], queryFn: getOpenProjectSources });
   const selectedProject = projects.find((project) => project.id === projectId);
+  const { data: effectiveConfig } = useQuery({ queryKey: ['effective-config', projectId], queryFn: () => getEffectiveConfig(projectId), enabled: Boolean(projectId) });
+  const imageAvailable = modelOptions?.imageSupport?.available === true;
+  const assetEnabled = effectiveConfig?.assets?.enabled?.value === true;
   const openProject = selectedProject?.settings?.openproject;
   const openProjectSource = openProject?.sourceId ? openProjectSources.find((source) => source.id === openProject.sourceId) : undefined;
   const modelSuggestions = React.useMemo(() => {
@@ -142,6 +146,7 @@ export const CreateTaskPage: React.FC = () => {
       body: body.trim(),
       dependsOn: selectedDeps,
       modelChain: modelChain.length > 0 ? modelChain : undefined,
+      ...(kind === 'asset' ? { kind: 'asset' as const } : {}),
       start: startImmediately,
       createTicket: createTicket ? (openProject?.sourceId ? { sourceId: openProject.sourceId } : {}) : undefined,
     });
@@ -230,6 +235,15 @@ export const CreateTaskPage: React.FC = () => {
             </div>
           </div>
 
+          <div>
+            <label className="block text-xs font-semibold text-[var(--t-text)] uppercase tracking-wider mb-2">{t('createTask.kindLabel')}</label>
+            <div className="flex gap-4 text-sm">
+              <label className="flex items-center gap-2"><input type="radio" name="task-kind" checked={kind === 'code'} onChange={() => { setKind('code'); setModelChain([]); }} /> Code</label>
+              <label className={`flex items-center gap-2 ${assetEnabled && imageAvailable ? '' : 'opacity-50'}`}><input aria-label="Asset" type="radio" name="task-kind" checked={kind === 'asset'} disabled={!assetEnabled || !imageAvailable} onChange={() => { setKind('asset'); setModelChain([]); }} /> Asset</label>
+            </div>
+            {kind === 'asset' && <p className="text-xs text-[var(--t-text-3)] mt-1">{(modelOptions?.imageModels || []).filter((m) => m.available).map((m) => <label key={m.id} className="mr-3 inline-flex items-center gap-1"><input type="checkbox" checked={modelChain.includes(m.id)} onChange={(e) => setModelChain((chain) => e.target.checked ? [...chain, m.id] : chain.filter((id) => id !== m.id))} />{m.name}</label>)}</p>}
+          </div>
+
           {/* Title */}
           <div>
             <label className="block text-xs font-semibold text-[var(--t-text)] uppercase tracking-wider mb-2">
@@ -289,7 +303,7 @@ export const CreateTaskPage: React.FC = () => {
           </div>
 
           {/* Dependencies (dependsOn) */}
-          <div>
+          {kind === 'code' && <div>
             <label className="block text-xs font-semibold text-[var(--t-text)] uppercase tracking-wider mb-2">{t('createTask.modelChainLabel')}</label>
             <input
               aria-label={t('createTask.modelChainLabel')}
@@ -323,7 +337,7 @@ export const CreateTaskPage: React.FC = () => {
                 <span>{t('models.unverifiedRunWarning')} ({unverifiedConfiguredModels.join(', ')})</span>
               </div>
             )}
-          </div>
+          </div>}
 
           {/* Dependencies (dependsOn) */}
           <div>

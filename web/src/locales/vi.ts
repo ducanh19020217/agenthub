@@ -421,6 +421,7 @@ export const vi = {
     createError: 'Không thể tạo task',
     modelChainLabel: 'Chuỗi model (ngăn cách bằng dấu phẩy)',
     modelChainHint: 'Để trống để dùng chuỗi model mặc định.',
+    kindLabel: 'Loại task',
     externalRefLabel: 'Mã tham chiếu bên ngoài',
     externalRefPlaceholder: 'vd: PROJ-45, OP-123',
     mergeWarningTitle: 'Task đã tạo nhưng chưa có cấu hình merge đầy đủ',
@@ -665,6 +666,7 @@ export const vi = {
     ready: 'Sẵn sàng',
     clearQuota: 'Xóa',
     quotaLocked: 'Đã khóa {family} tới {time}',
+    imageQuotaLabel: 'Ảnh ({engine})',
     removeQuota: 'Gỡ',
     confirmRemoveQuota: 'Bạn có chắc muốn gỡ khóa quota cho {family}?',
     removeQuotaSuccess: 'Đã gỡ khóa quota cho {family}',
@@ -1200,6 +1202,7 @@ export const vi = {
     noProjectsInDept: 'Chưa có dự án nào trong phòng ban này.',
   },
   projects: {
+    assetsTitle: 'Tài sản ảnh / Assets', assetsSubtitle: 'Cấu hình tạo và lưu ảnh cho dự án.', imageSupportMissing: 'Chưa có tài khoản agy/codex đã đăng nhập hỗ trợ tạo ảnh', assetsEnabled: 'Bật tạo ảnh', assetsOutputDir: 'Thư mục đầu ra', assetsSize: 'Kích thước ảnh', assetsFormat: 'Định dạng ảnh', assetsStyle: 'Mô tả phong cách', assetsModelChain: 'Chuỗi model ảnh (theo thứ tự)', assetsAllowedProfiles: 'Tài khoản được phép (để trống = tất cả)', effectiveAssets: 'Giá trị hiệu lực', assetsPathInvalid: 'Đường dẫn đầu ra phải là đường dẫn tương đối an toàn trong project.',
     title: 'Quản lý Project',
     subtitle: 'Đăng ký và cấu hình các dự án phần mềm để AI workers tạo worktree và chạy tác vụ.',
     focusProject: 'Ưu tiên project này',

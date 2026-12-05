@@ -252,6 +252,7 @@ export interface PublishSettings {
 
 /** Mirrors src/projects/settings.ts. */
 export interface ProjectSettings {
+  assets?: { enabled?: boolean; outputDir?: string; size?: string; format?: 'png' | 'jpg' | 'webp'; stylePrompt?: string; modelChain?: string[]; allowedProfiles?: string[] };
   preset?: 'safe' | 'balanced' | 'auto' | 'custom' | string;
   autoFixOnFail?: boolean;
   planning?: { requireApproval?: boolean; approvalMinTasks?: number };
@@ -437,6 +438,7 @@ export interface DeliveryIssue {
 
 export interface Task {
   id: string; // project~slug or project/slug
+  kind?: 'code' | 'asset';
   projectId: string;
   slug: string;
   title: string;
@@ -904,6 +906,8 @@ export interface SystemConfig {
   modelChainHard: string[];
   modelChainEasy: string[];
   defaultTimeout: number;
+  imageModelChain?: string[];
+  imageQuotaResetSeconds?: number;
   multiplePerProvider?: boolean;
   planning?: { requireApproval?: boolean; approvalMinTasks?: number };
   scheduler?: {
@@ -1063,6 +1067,8 @@ export interface ModelOptions {
   suggestions: string[];
   configured: string[];
   models?: DiscoveredModel[];
+  imageModels?: Array<{ id: string; name: string; engine: 'agy' | 'codex'; capability: 'image'; profiles: string[]; available: boolean }>;
+  imageSupport?: { available: boolean; reason: string | null; profiles: string[] };
 }
 
 export type ChatMode = 'safe' | 'full';
@@ -1227,6 +1233,7 @@ export interface CheckProfileResponse {
 
 export interface CreateTaskInput {
   project: string;
+  kind?: 'code' | 'asset';
   slug: string;
   title: string;
   externalRef?: string;
@@ -1372,6 +1379,16 @@ export interface EffectiveValue<T> {
 }
 
 export interface EffectiveConfigResponse {
+  assets?: {
+    enabled?: EffectiveValue<boolean>;
+    outputDir?: EffectiveValue<string>;
+    size?: EffectiveValue<string>;
+    format?: EffectiveValue<'png' | 'jpg' | 'webp'>;
+    stylePrompt?: EffectiveValue<string>;
+    modelChain?: EffectiveValue<string[]>;
+    allowedProfiles?: EffectiveValue<string[]>;
+    quotaResetSeconds?: EffectiveValue<number>;
+  };
   brain: {
     mode: EffectiveValue<string>;
     permissions: EffectiveValue<string>;

@@ -106,6 +106,13 @@ describe('ProfilesPage - Bật/Tắt, Nút Check và Quota Mark', () => {
     expect(screen.getAllByText(/Phiên đăng nhập Claude hết hạn/).length).toBeGreaterThan(0);
   });
 
+  it('labels image quota marks as image quota', async () => {
+    mockProfiles[0].quotaMarks = [{ profileName: 'g1', family: 'image-agy', until: Math.floor(Date.now() / 1000) + 3600 }];
+    renderPage();
+    const mark = await screen.findByTestId('quota-mark-image-agy');
+    expect(mark).toHaveTextContent('Ảnh (agy)');
+  });
+
   it('does not scroll again when profile data is refreshed', async () => {
     window.history.replaceState({}, '', '/profiles#profile-g1');
     const scrollIntoView = vi.fn();

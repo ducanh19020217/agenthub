@@ -266,6 +266,13 @@ describe('Simple Settings UI (f-simple-settings-ui)', () => {
   });
 
   describe('2. ProjectSettingsDrawer Effective Config & AutoMerge Checklist', () => {
+    it('disables Assets controls and explains missing image support', async () => {
+      vi.spyOn(client, 'getModelOptions').mockResolvedValue({ suggestions: [], configured: [], imageSupport: { available: false, reason: 'Chưa có tài khoản hỗ trợ ảnh', profiles: [] } } as any);
+      renderWithProviders(<ProjectSettingsDrawer project={mockProject} isOpen={true} onClose={vi.fn()} />);
+      expect(await screen.findByText('Chưa có tài khoản hỗ trợ ảnh')).toBeInTheDocument();
+      expect(screen.getByRole('checkbox', { name: 'Bật tạo ảnh' })).toBeDisabled();
+    });
+
     it('displays effective config with source attribution badges', async () => {
       renderWithProviders(
         <ProjectSettingsDrawer

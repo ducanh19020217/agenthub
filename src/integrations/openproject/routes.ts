@@ -9,6 +9,27 @@ import type { OpenProjectSyncResult } from './intake.js';
 
 export type { OpenProjectSyncResult };
 
+// In-process registry to track in-flight clone operations and prevent race conditions
+// when concurrent requests clone with the same ID, project, or at the exact same millisecond.
+const inProgressSourceIds = new Set<string>();
+const inProgressProjectUrls = new Set<string>();
+let lastGeneratedIdTimestamp = 0;
+
+function generateSourceId(config: AgentHubConfig, inProgressIds: Set<string>): string {
+  let now = Date.now();
+  if (now <= lastGeneratedIdTimestamp) {
+    now = lastGeneratedIdTimestamp + 1;
+  }
+  while (
+    config.integrations.openproject.sources.some((s) => s.id === `openproject-${now}`) ||
+    inProgressIds.has(`openproject-${now}`)
+  ) {
+    now++;
+  }
+  lastGeneratedIdTimestamp = now;
+  return `openproject-${now}`;
+}
+
 const idParams = z.object({ id: z.string().regex(/^[a-z0-9-]+$/) });
 const workPackageParams = z.object({ id: z.string().regex(/^[a-z0-9-]+$/), wp: z.string().min(1) });
 const ticketUpdateBody = z.object({
@@ -365,55 +386,82 @@ export function registerOpenProjectRoutes(
     const { id } = idParams.parse(req.params);
     const source = sourceOrThrow(config, id);
     const body = z.object({ project: z.string().min(1), id: z.string().regex(/^[a-z0-9-]+$/).optional() }).parse(req.body || {});
-    const newId = body.id ?? `openproject-${Date.now()}`;
     const newProject = body.project.trim();
 
-    // Validate: new ID must not already exist
-    const idExists = config.integrations.openproject.sources.some((s) => s.id === newId);
-    if (idExists) throw new HttpError(400, 'duplicate_id', `ID "${newId}" đã tồn tại`);
-
-    // Validate: project must not conflict with another source sharing the same url
-    const conflict = config.integrations.openproject.sources.find(
+    // Validate project conflict against existing sources and in-flight clones
+    const projectKey = `${source.url}::${newProject}`;
+    const projectConflict = config.integrations.openproject.sources.find(
       (s) => s.id !== id && s.url === source.url && s.project === newProject,
     );
-    if (conflict) throw new HttpError(400, 'duplicate_project', `Project "${newProject}" đã tồn tại ở nguồn ${conflict.id}`);
+    if (projectConflict || inProgressProjectUrls.has(projectKey)) {
+      throw new HttpError(400, 'duplicate_project', `Project "${newProject}" đã tồn tại ở nguồn ${projectConflict ? projectConflict.id : 'khác'}`);
+    }
 
-    // Clone config: copy all fields, override id and project, disable timesheet/dailyReport
-    const cloned = OpenProjectSourceSchema.parse({
-      ...source,
-      id: newId,
-      project: newProject,
-      timesheet: { ...source.timesheet, enabled: false },
-      dailyReport: source.dailyReport ? { ...source.dailyReport, enabled: false } : { enabled: false, time: '08:00', weekdaysOnly: true, maxItems: 10, telegram: false },
-    });
-
-    // Optionally filter type IDs that don't exist in the new project
-    const key = readOpenProjectKey(config.hubHome, id);
-    if (key) {
-      try {
-        const client = new OpenProjectClient({ baseUrl: source.url, project: newProject, apiKey: key, fetch: options.fetch });
-        const typesCollection = await client.listTypes();
-        // Always filter when we get a successful response (even if list is empty)
-        const validTypeIds = new Set((typesCollection._embedded?.elements || []).map((t) => t.id));
-        if (cloned.createTypeId !== null && !validTypeIds.has(cloned.createTypeId)) {
-          (cloned as { createTypeId: number | null }).createTypeId = null;
-        }
-        cloned.split.typeIds = cloned.split.typeIds.filter((tid) => validTypeIds.has(tid));
-      } catch {
-        // Network error - keep original type IDs, do not fail
+    // Determine and validate new ID (explicit or collision-free default)
+    let newId: string;
+    if (body.id) {
+      newId = body.id;
+      if (config.integrations.openproject.sources.some((s) => s.id === newId) || inProgressSourceIds.has(newId)) {
+        throw new HttpError(400, 'duplicate_id', `ID "${newId}" đã tồn tại`);
       }
+    } else {
+      newId = generateSourceId(config, inProgressSourceIds);
     }
 
-    // Copy API key (server-side only)
-    if (key) {
-      saveOpenProjectKey(config.hubHome, newId, key);
-    }
+    // Reserve ID and project url for the duration of the clone operation
+    inProgressSourceIds.add(newId);
+    inProgressProjectUrls.add(projectKey);
 
-    persist(config, [...config.integrations.openproject.sources, cloned]);
-    return {
-      ...cloned,
-      keyConfigured: readOpenProjectKey(config.hubHome, newId) !== null,
-    };
+    try {
+      // Clone config: copy all fields, override id and project, disable timesheet/dailyReport
+      const cloned = OpenProjectSourceSchema.parse({
+        ...source,
+        id: newId,
+        project: newProject,
+        timesheet: { ...source.timesheet, enabled: false },
+        dailyReport: source.dailyReport ? { ...source.dailyReport, enabled: false } : { enabled: false, time: '08:00', weekdaysOnly: true, maxItems: 10, telegram: false },
+      });
+
+      // Optionally filter type IDs that don't exist in the new project
+      const key = readOpenProjectKey(config.hubHome, id);
+      if (key) {
+        try {
+          const client = new OpenProjectClient({ baseUrl: source.url, project: newProject, apiKey: key, fetch: options.fetch });
+          const typesCollection = await client.listTypes();
+          // Always filter when we get a successful response (even if list is empty)
+          const validTypeIds = new Set((typesCollection._embedded?.elements || []).map((t) => t.id));
+          if (cloned.createTypeId !== null && !validTypeIds.has(cloned.createTypeId)) {
+            (cloned as { createTypeId: number | null }).createTypeId = null;
+          }
+          cloned.split.typeIds = cloned.split.typeIds.filter((tid) => validTypeIds.has(tid));
+        } catch {
+          // Network error - keep original type IDs, do not fail
+        }
+      }
+
+      // Atomic re-check right before persist: ensure no other concurrent operation created this ID or project
+      const idExists = config.integrations.openproject.sources.some((s) => s.id === newId);
+      if (idExists) throw new HttpError(400, 'duplicate_id', `ID "${newId}" đã tồn tại`);
+
+      const lateConflict = config.integrations.openproject.sources.find(
+        (s) => s.id !== id && s.url === source.url && s.project === newProject,
+      );
+      if (lateConflict) throw new HttpError(400, 'duplicate_project', `Project "${newProject}" đã tồn tại ở nguồn ${lateConflict.id}`);
+
+      // Copy API key (server-side only)
+      if (key) {
+        saveOpenProjectKey(config.hubHome, newId, key);
+      }
+
+      persist(config, [...config.integrations.openproject.sources, cloned]);
+      return {
+        ...cloned,
+        keyConfigured: readOpenProjectKey(config.hubHome, newId) !== null,
+      };
+    } finally {
+      inProgressSourceIds.delete(newId);
+      inProgressProjectUrls.delete(projectKey);
+    }
   });
 
   fastify.post('/api/integrations/openproject/sources/:id/sync', async (req: FastifyRequest) => {

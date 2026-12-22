@@ -21,18 +21,18 @@ prompt_yes_no() {
     _prompt="[y/N]"
   fi
 
+  if [ "$YES" = "1" ]; then
+    return 0
+  fi
+
   if [ -t 0 ]; then
     printf "%s %s: " "$_question" "$_prompt"
     read -r _ans
-  elif [ -e /dev/tty ]; then
-    printf "%s %s: " "$_question" "$_prompt" >/dev/tty
-    read -r _ans </dev/tty
+  elif [ -n "$AGENTHUB_YES" ]; then
+    return 0
   else
-    if [ "$_default" = "y" ]; then
-      return 0
-    else
-      return 1
-    fi
+    printf "%s %s: " "$_question" "$_prompt"
+    read -r _ans || true
   fi
 
   if [ -z "$_ans" ]; then
@@ -67,6 +67,7 @@ node_is_v22_or_higher() {
 # ------------------------------------------------------------------------------
 UNINSTALL=0
 PURGE=0
+YES=0
 
 for arg in "$@"; do
   case "$arg" in
@@ -75,6 +76,9 @@ for arg in "$@"; do
       ;;
     --purge)
       PURGE=1
+      ;;
+    -y|--yes)
+      YES=1
       ;;
     --help|-h)
       echo "AgentHub Installer"

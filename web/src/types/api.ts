@@ -1000,6 +1000,7 @@ export interface CreateNewProjectInput {
 
 export interface UpdateProjectInput {
   name?: string;
+  path?: string;
   defaultBranch?: string;
   envTemplate?: string | null;
   maxParallel?: number;

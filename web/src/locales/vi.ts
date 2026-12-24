@@ -1093,7 +1093,7 @@ export const vi = {
     gitDescription: 'Cấu hình repository và nhánh worker của project.',
     gitLoading: 'Đang đọc trạng thái git…',
     gitError: 'Không thể đọc trạng thái git của repository.',
-    gitPath: 'Đường dẫn repo',
+    gitPath: 'Đường dẫn repo', gitPathHint: 'Sửa khi đã chuyển repo sang thư mục hoặc máy khác. Không đổi được khi project còn task đang chạy.', gitPathAbsolute: 'Đường dẫn repo phải là đường dẫn tuyệt đối',
     gitCopyPath: 'Sao chép đường dẫn repo',
     gitDefaultBranch: 'Nhánh mặc định',
     gitDefaultBranchHint: 'Nhánh worker tách ra và hub merge về. Thường là nhánh cá nhân của bạn.',

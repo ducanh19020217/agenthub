@@ -817,6 +817,32 @@ describe('ProjectsPage', () => {
     });
   });
 
+  it('22b. Sửa đường dẫn repo sau khi chuyển máy, chặn đường dẫn tương đối', async () => {
+    const updateSpy = vi.spyOn(client, 'updateProject').mockResolvedValue({
+      id: 'proj-1', name: 'XFarm', path: '/srv/new/xfarm', defaultBranch: 'main', maxParallel: 3,
+      createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
+    } as any);
+
+    renderPage();
+    await screen.findByText('XFarm');
+    fireEvent.click(screen.getByRole('button', { name: 'Cài đặt' }));
+    expect(await screen.findByTestId('project-settings-drawer')).toBeInTheDocument();
+
+    const pathInput = await screen.findByLabelText('Đường dẫn repo');
+    expect(pathInput).not.toHaveAttribute('readonly');
+
+    fireEvent.change(pathInput, { target: { value: 'relative/xfarm' } });
+    fireEvent.click(await screen.findByRole('button', { name: 'Lưu' }));
+    expect(await screen.findByText('Đường dẫn repo phải là đường dẫn tuyệt đối')).toBeInTheDocument();
+    expect(updateSpy).not.toHaveBeenCalled();
+
+    fireEvent.change(pathInput, { target: { value: '/srv/new/xfarm' } });
+    fireEvent.click(await screen.findByRole('button', { name: 'Lưu' }));
+    await waitFor(() => {
+      expect(updateSpy).toHaveBeenCalledWith('proj-1', expect.objectContaining({ path: '/srv/new/xfarm' }));
+    });
+  });
+
   it('23. Cho phép xoá vĩnh viễn (purge) dự án trong danh sách dự án đã ẩn', async () => {
     vi.spyOn(client, 'getArchivedProjects').mockResolvedValue([
       {

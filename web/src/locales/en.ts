@@ -1094,7 +1094,7 @@ export const en: typeof vi = {
     gitDescription: 'Configure this project repository and worker branch.',
     gitLoading: 'Reading git status…',
     gitError: 'Unable to read the repository git status.',
-    gitPath: 'Repository path',
+    gitPath: 'Repository path', gitPathHint: 'Change it after moving the repository to another folder or machine. Not allowed while a task of the project is running.', gitPathAbsolute: 'Repository path must be an absolute path',
     gitCopyPath: 'Copy repository path',
     gitDefaultBranch: 'Default branch',
     gitDefaultBranchHint: 'The branch workers branch from and the hub merges into. Usually your personal branch.',

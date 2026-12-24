@@ -172,6 +172,35 @@ describe('project settings through the service', () => {
     expect(updated.merge.worktrees).toEqual({ develop: path.join(tmpDir, 'repo') });
   });
 
+  it('moves a project to a new repository path and carries its merge mapping along', () => {
+    ctx.service.createProject({ name: 'moved', path: path.join(tmpDir, 'repo') });
+    const newRepo = path.join(tmpDir, 'new-machine', 'repo');
+    fs.mkdirSync(path.dirname(newRepo), { recursive: true });
+    fs.cpSync(path.join(tmpDir, 'repo'), newRepo, { recursive: true });
+    fs.rmSync(path.join(tmpDir, 'repo'), { recursive: true, force: true });
+
+    const updated = ctx.service.updateProject('moved', { path: newRepo + '/' }) as unknown as { path: string; merge: { worktrees: Record<string, string> } };
+    expect(updated.path).toBe(newRepo);
+    expect(updated.merge.worktrees).toEqual({ main: newRepo });
+    expect(ctx.service.getProject('moved').path).toBe(newRepo);
+  });
+
+  it('refuses a repository path that is relative, missing, not git, or busy', () => {
+    ctx.service.createProject({ name: 'stay', path: path.join(tmpDir, 'repo') });
+    const plainDir = path.join(tmpDir, 'plain');
+    fs.mkdirSync(plainDir);
+    const otherRepo = path.join(tmpDir, 'other');
+    fs.cpSync(path.join(tmpDir, 'repo'), otherRepo, { recursive: true });
+
+    expect(() => ctx.service.updateProject('stay', { path: 'relative/repo' })).toThrow(/tuyệt đối/);
+    expect(() => ctx.service.updateProject('stay', { path: path.join(tmpDir, 'missing') })).toThrow(/không tồn tại/);
+    expect(() => ctx.service.updateProject('stay', { path: plainDir })).toThrow(/không phải repo git/);
+
+    ctx.taskRepo.insert({ id: 'stay/busy', projectId: 'stay', slug: 'busy', title: 'Busy', status: 'running' });
+    expect(() => ctx.service.updateProject('stay', { path: otherRepo })).toThrow(/task đang chạy/);
+    expect(ctx.service.getProject('stay').path).toBe(path.join(tmpDir, 'repo'));
+  });
+
   it('does not move a merge mapping that points to a user-selected folder', () => {
     ctx.service.createProject({ name: 'custom-map', path: path.join(tmpDir, 'repo'), merge: { enabled: true, worktrees: { main: path.join(tmpDir, 'custom-integration') }, checks: [], timeoutSec: 600 } });
     const updated = ctx.service.updateProject('custom-map', { defaultBranch: 'develop' }) as unknown as { merge: { worktrees: Record<string, string> } };

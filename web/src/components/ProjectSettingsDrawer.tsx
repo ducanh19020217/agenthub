@@ -391,6 +391,7 @@ export const ProjectSettingsDrawer: React.FC<ProjectSettingsDrawerProps> = ({
   const [draftEnvTemplate, setDraftEnvTemplate] = useState<string>('');
   const [draftDepartmentId, setDraftDepartmentId] = useState('chung');
   const [draftDefaultBranch, setDraftDefaultBranch] = useState('main');
+  const [draftPath, setDraftPath] = useState('');
   const [draftMerge, setDraftMerge] = useState<ProjectMerge>({ enabled: false, worktrees: {}, checks: [], timeoutSec: 600 });
   const [draftMergeChecksText, setDraftMergeChecksText] = useState('');
   const [checklistDraft, setChecklistDraft] = useState('');
@@ -573,6 +574,7 @@ export const ProjectSettingsDrawer: React.FC<ProjectSettingsDrawerProps> = ({
     setStructuredChecks(parseChecksToStructured(targetProject.checks));
     setDraftDepartmentId(targetProject.departmentId || 'chung');
     setDraftDefaultBranch(targetProject.defaultBranch || 'main');
+    setDraftPath(targetProject.path);
     const merge = normalizeProjectMerge(targetProject);
     setDraftMerge(merge);
     setDraftMergeChecksText(merge.checks.join('\n'));
@@ -1041,9 +1043,15 @@ export const ProjectSettingsDrawer: React.FC<ProjectSettingsDrawerProps> = ({
     [draftDefaultBranch, project?.defaultBranch],
   );
 
+  const pathChanged = useMemo(
+    () => Boolean(project) && draftPath.trim() !== project!.path,
+    [draftPath, project],
+  );
+
   const changeCount = useMemo(() => {
     let count = 0;
     if (defaultBranchChanged) count++;
+    if (pathChanged) count++;
     if (brainChanged) count++;
     if (JSON.stringify(draftSettings.commitConvention) !== JSON.stringify(origSettings.commitConvention)) count++;
     if (worktreeChanged) count++;
@@ -1066,6 +1074,7 @@ export const ProjectSettingsDrawer: React.FC<ProjectSettingsDrawerProps> = ({
     return count;
   }, [
     defaultBranchChanged,
+    pathChanged,
     brainChanged,
     draftSettings.commitConvention,
     origSettings.commitConvention,
@@ -1245,6 +1254,13 @@ export const ProjectSettingsDrawer: React.FC<ProjectSettingsDrawerProps> = ({
     }
 
     const payload: UpdateProjectInput = {};
+    if (pathChanged) {
+      if (!draftPath.trim().startsWith('/')) {
+        setSectionErrors((prev) => ({ ...prev, git: t('projects.gitPathAbsolute') }));
+        return;
+      }
+      payload.path = draftPath.trim();
+    }
     if (draftDefaultBranch.trim() !== (project.defaultBranch || 'main')) {
       const branchError = validateBranchSyntax(draftDefaultBranch, t);
       if (branchError) {
@@ -1444,8 +1460,9 @@ export const ProjectSettingsDrawer: React.FC<ProjectSettingsDrawerProps> = ({
             {gitStatusLoading && <p className="text-xs text-[var(--t-text-3)]">{t('projects.gitLoading')}</p>}
             {gitStatusError && <p role="alert" className="text-xs text-[var(--t-crit)]">{t('projects.gitError')}</p>}
             <div className="space-y-1.5">
-              <label className="text-xs font-semibold">{t('projects.gitPath')}</label>
-              <div className="flex gap-2"><Input value={gitStatus?.path || project.path} readOnly className="font-mono" /><Button type="button" size="sm" variant="secondary" aria-label={t('projects.gitCopyPath')} onClick={() => void navigator.clipboard?.writeText(gitStatus?.path || project.path)}><Copy className="w-3.5 h-3.5" /></Button></div>
+              <label className="text-xs font-semibold" htmlFor="project-git-path">{t('projects.gitPath')}</label>
+              <p className="text-xs text-[var(--t-text-3)]">{t('projects.gitPathHint')}</p>
+              <div className="flex gap-2"><Input id="project-git-path" value={draftPath} onChange={(e) => { setDraftPath(e.target.value); setSectionErrors((prev) => ({ ...prev, git: '' })); }} className="font-mono" /><Button type="button" size="sm" variant="secondary" aria-label={t('projects.gitCopyPath')} onClick={() => void navigator.clipboard?.writeText(draftPath)}><Copy className="w-3.5 h-3.5" /></Button></div>
             </div>
             <div className="space-y-1.5">
               <label className="text-xs font-semibold">{t('projects.gitDefaultBranch')}</label>

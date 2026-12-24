@@ -1340,7 +1340,7 @@ export class ProjectRepo {
 
   update(
     id: string,
-    fields: Partial<Pick<ProjectRow, 'name' | 'defaultBranch' | 'envTemplate' | 'maxParallel' | 'checks' | 'hooks' | 'merge' | 'reviewChain' | 'review' | 'settings' | 'archivedAt' | 'departmentId'>>,
+    fields: Partial<Pick<ProjectRow, 'name' | 'path' | 'defaultBranch' | 'envTemplate' | 'maxParallel' | 'checks' | 'hooks' | 'merge' | 'reviewChain' | 'review' | 'settings' | 'archivedAt' | 'departmentId'>>,
   ): void {
     const sets: string[] = [];
     const values: unknown[] = [];

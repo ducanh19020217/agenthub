@@ -354,6 +354,7 @@ export const CreateProjectSchema = z.object({
 
 export const UpdateProjectSchema = z.object({
   name: z.string().min(1).optional(),
+  path: z.string().trim().min(1).optional(),
   defaultBranch: z.string().min(1).optional(),
   envTemplate: z.string().nullable().optional(),
   maxParallel: z.number().int().positive().optional(),
@@ -2218,6 +2219,31 @@ export class AppService {
     return created;
   }
 
+  /**
+   * Checks a new repository location for a project (e.g. after moving to another machine) and
+   * returns it resolved. Refuses while a task of the project is running, since its worktree and
+   * checks use the old location.
+   */
+  private validateProjectRelocation(current: ProjectRow, rawPath: string): string {
+    if (!path.isAbsolute(rawPath)) {
+      throw new HttpError(400, 'bad_request', `Đường dẫn repo phải là đường dẫn tuyệt đối: ${rawPath}`);
+    }
+    const resolvedPath = path.resolve(rawPath);
+    if (resolvedPath === current.path) return current.path;
+    if (!fs.existsSync(resolvedPath) || !fs.statSync(resolvedPath).isDirectory()) {
+      throw new HttpError(400, 'bad_request', `Thư mục repo không tồn tại: ${resolvedPath}`);
+    }
+    if (!isGitRepository(resolvedPath)) {
+      throw new HttpError(400, 'bad_request', `Thư mục không phải repo git: ${resolvedPath}`);
+    }
+    const running = this.taskRepo.getByProject(current.id).find((task) => ['running', 'checking'].includes(task.status))
+      ?? [...this.scheduler.getRunning().values()].find((entry) => entry.projectId === current.id);
+    if (running) {
+      throw new HttpError(409, 'conflict', 'Không thể đổi đường dẫn repo khi project còn task đang chạy');
+    }
+    return resolvedPath;
+  }
+
   updateProject(id: string, raw: unknown): ProjectRow {
     this.getProject(id);
     const parseResult = UpdateProjectSchema.safeParse(raw);
@@ -2230,13 +2256,15 @@ export class AppService {
       throw new HttpError(400, 'bad_request', `Department "${parsed.departmentId}" không tồn tại`);
     }
     const effectiveDefaultBranch = parsed.defaultBranch ?? current.defaultBranch;
+    const nextPath = parsed.path === undefined ? current.path : this.validateProjectRelocation(current, parsed.path);
+    const pathChanged = nextPath !== current.path;
     const mergedSettings = parsed.settings === undefined
       ? projectSettings(current)
       : mergeProjectSettings(projectSettings(current), parsed.settings);
     this.validateOpenProjectBinding(id, mergedSettings);
 
     if (mergedSettings.worktree.root) {
-      try { validateProjectWorktreeRoot(mergedSettings.worktree.root, current.path, this.config.hubHome); }
+      try { validateProjectWorktreeRoot(mergedSettings.worktree.root, nextPath, this.config.hubHome); }
       catch (error) { throw new HttpError(400, 'bad_request', error instanceof Error ? error.message : String(error)); }
     }
 
@@ -2245,30 +2273,43 @@ export class AppService {
     }
 
     const oldRoot = projectWorktreeRoot(current, this.config.hubHome, this.config.worktreesDir);
-    const nextProject = { ...current, settings: JSON.stringify(mergedSettings) };
+    const nextProject = { ...current, path: nextPath, settings: JSON.stringify(mergedSettings) };
     const nextRoot = projectWorktreeRoot(nextProject, this.config.hubHome, this.config.worktreesDir);
-    if (oldRoot !== nextRoot || mergedSettings.worktree.warmPool === 0) {
+    // Pooled worktrees belong to the old repository, so a moved repo starts with a fresh pool.
+    if (pathChanged || oldRoot !== nextRoot || mergedSettings.worktree.warmPool === 0) {
       void new WorktreeService(this.config, this.scheduler.getEventBus()).removePoolAsync(current).catch((error) => {
         console.warn(`[projects] Failed to remove old worktree pool: ${String(error)}`);
       });
     }
 
     let mergeUpdate = parsed.merge === undefined ? undefined : parsed.merge ? JSON.stringify(parsed.merge) : null;
-    if (parsed.defaultBranch !== undefined && !mergedSettings.integration.enabled && parsed.merge === undefined) {
+    let storedMerge = current.merge;
+    if (pathChanged && parsed.merge === undefined) {
+      // Merge targets that pointed at the repository itself follow it to the new location.
       const currentMerge = parseProjectMerge(current.merge);
+      if (currentMerge && Object.values(currentMerge.worktrees).includes(current.path)) {
+        const worktrees = Object.fromEntries(Object.entries(currentMerge.worktrees)
+          .map(([branch, worktreePath]) => [branch, worktreePath === current.path ? nextPath : worktreePath]));
+        storedMerge = JSON.stringify({ ...currentMerge, worktrees });
+        mergeUpdate = storedMerge;
+      }
+    }
+    if (parsed.defaultBranch !== undefined && !mergedSettings.integration.enabled && parsed.merge === undefined) {
+      const currentMerge = parseProjectMerge(storedMerge);
       const oldBranch = current.defaultBranch;
       const oldPath = currentMerge?.worktrees[oldBranch];
       const newPath = currentMerge?.worktrees[effectiveDefaultBranch];
-      if (currentMerge && oldPath === current.path && (newPath === undefined || newPath === current.path)) {
+      if (currentMerge && oldPath === nextPath && (newPath === undefined || newPath === nextPath)) {
         const worktrees = { ...currentMerge.worktrees };
         delete worktrees[oldBranch];
-        worktrees[effectiveDefaultBranch] = current.path;
+        worktrees[effectiveDefaultBranch] = nextPath;
         mergeUpdate = JSON.stringify({ ...currentMerge, worktrees });
       }
     }
 
     this.projectRepo.update(id, {
       ...parsed,
+      path: pathChanged ? nextPath : undefined,
       // Partial settings merge over what is stored, so callers can change one switch at a time.
       settings: parsed.settings === undefined ? undefined : JSON.stringify(mergedSettings),
       checks: parsed.checks === undefined ? undefined : parsed.checks ? JSON.stringify(parsed.checks) : null,

@@ -1,4 +1,5 @@
 import { EventEmitter } from 'node:events';
+import { codexResumeSession, RESUME_PROMPT } from '../worker-resume.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
@@ -4327,11 +4328,18 @@ export class Scheduler {
     const refs = projectSettings(project).references;
     const referenceSnapshots = refs && refs.length > 0 ? await takeReferenceSnapshotsAsync(refs) : [];
     try {
+      // A retry on the same Codex profile continues the earlier session instead of starting cold,
+      // so the worker keeps what it already read and reasoned about. Anything missing → cold start.
+      const resumeSessionId = task.resume && engine.id === 'codex'
+        ? codexResumeSession(this.runRepo.getByTask(task.id).filter((run) => run.id !== runId), profile)
+        : undefined;
+      if (resumeSessionId) this.eventBus.emit('task.session_resumed', task.id, { runId, sessionId: resumeSessionId });
       const child = engine.spawn({
         profile,
         model,
         cwd: worktreePath,
-        prompt,
+        prompt: resumeSessionId ? RESUME_PROMPT : prompt,
+        resumeSessionId,
         logPath,
         lockFile,
         env: { AGENTHUB_TASK_ID: task.id },

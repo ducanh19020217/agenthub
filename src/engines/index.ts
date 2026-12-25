@@ -30,6 +30,42 @@ export interface SpawnOpts {
   pipeStderr?: boolean;
   mcpConfigPath?: string;
   brainPolicy?: 'standard' | 'trusted';
+  /** Codex only: continue this earlier session (`codex exec resume`) instead of starting cold. */
+  resumeSessionId?: string;
+}
+
+const CODEX_SESSION_ID = /session id:\s*([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/i;
+
+/** Session id from the header `codex exec` prints into a worker log. */
+export function codexSessionIdFromLog(logText: string): string | undefined {
+  return CODEX_SESSION_ID.exec(logText)?.[1]?.toLowerCase();
+}
+
+/** CODEX_HOME a worker of this profile runs with (mirrors CodexEngine.spawn). */
+export function codexHomeFor(profile: { engine?: string; home?: string | null }): string {
+  if (profile.engine === 'codex' && profile.home) return profile.home;
+  return process.env.CODEX_HOME || path.join(os.homedir(), '.codex');
+}
+
+/**
+ * True when Codex still keeps the rollout of this session, which it needs to resume. Rollouts sit
+ * in sessions/YYYY/MM/DD; only the days around `since` are searched, so the check stays cheap.
+ */
+export function codexSessionExists(codexHome: string, sessionId: string, since: Date, now = new Date()): boolean {
+  const days = new Set<string>();
+  for (let t = since.getTime() - 86_400_000; t <= now.getTime() + 86_400_000; t += 86_400_000) {
+    const d = new Date(t);
+    days.add(path.join(String(d.getFullYear()), String(d.getMonth() + 1).padStart(2, '0'), String(d.getDate()).padStart(2, '0')));
+    days.add(path.join(String(d.getUTCFullYear()), String(d.getUTCMonth() + 1).padStart(2, '0'), String(d.getUTCDate()).padStart(2, '0')));
+  }
+  for (const day of days) {
+    try {
+      if (fs.readdirSync(path.join(codexHome, 'sessions', day)).some((name) => name.endsWith(`-${sessionId}.jsonl`))) return true;
+    } catch {
+      // no sessions that day
+    }
+  }
+  return false;
 }
 
 export interface QuotaDetection {
@@ -454,16 +490,19 @@ export class CodexEngine implements Engine {
       model = model.substring(6);
     }
 
+    // `exec resume` keeps the session's working directory and sandbox and accepts neither -C nor
+    // --sandbox, so those are only passed to a fresh session.
+    const resume = Boolean(opts.resumeSessionId);
     const args = [
       'exec',
+      ...(resume ? ['resume'] : []),
       ...(opts.streamOutput ? ['--json'] : []),
       '--skip-git-repo-check',
       '-m',
       model,
       '-c',
       `model_reasoning_effort=${opts.effort || 'medium'}`,
-      '-C',
-      opts.cwd,
+      ...(resume ? [] : ['-C', opts.cwd]),
       opts.prompt,
     ];
     if (opts.mcpConfigPath) {
@@ -481,12 +520,13 @@ export class CodexEngine implements Engine {
       } catch { /* malformed optional MCP config is handled by Codex */ }
     }
     const sandboxMode = opts.codexSandbox ?? this.codexSandbox;
+    const flagAt = resume ? 3 : 2;
     if (opts.readOnly) {
-      args.splice(2, 0, '--sandbox', 'read-only');
+      if (!resume) args.splice(flagAt, 0, '--sandbox', 'read-only');
     } else if (sandboxMode === 'workspace-write') {
-      args.splice(2, 0, '--sandbox', 'workspace-write');
+      if (!resume) args.splice(flagAt, 0, '--sandbox', 'workspace-write');
     } else {
-      args.splice(2, 0, '--dangerously-bypass-approvals-and-sandbox');
+      args.splice(flagAt, 0, '--dangerously-bypass-approvals-and-sandbox');
     }
     // Keep Codex behind its approval broker for standard/trusted brain sessions.
     // `never` is only used together with the explicit full-permission bypass.
@@ -494,6 +534,8 @@ export class CodexEngine implements Engine {
       args.splice(-1, 0, '-c', `approval_policy=${opts.codexApproval}`);
     }
     if (opts.outputPath) args.splice(-1, 0, '--output-last-message', opts.outputPath);
+    // Positional order for resume: [SESSION_ID] [PROMPT].
+    if (opts.resumeSessionId) args.splice(-1, 0, opts.resumeSessionId);
 
     const logDir = path.dirname(opts.logPath);
     if (!fs.existsSync(logDir)) {

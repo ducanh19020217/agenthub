@@ -1827,6 +1827,24 @@ export function createMcpServer(options?: McpServerOptions): McpServer {
   );
 
   server.tool(
+    'hub_task_message',
+    'Gửi chỉ dẫn hoặc câu trả lời cho worker ĐANG CHẠY mà không dừng lượt chạy: ghi vào .agenthub/inbox.md, worker đọc sau mỗi bước lớn và `agenthub ask` nhận ngay. Task chưa chạy thì dùng hub_update_task appendBody.',
+    {
+      id: z.string().describe('Task ID'),
+      message: z.string().min(1).describe('Nội dung chỉ dẫn hoặc câu trả lời'),
+    },
+    async (args) => {
+      try {
+        const taskId = toTaskId(args.id);
+        assertTaskId(taskId, 'Gửi chỉ dẫn');
+        const from = process.env.AGENTHUB_CHAT_KIND === 'brain' ? 'brain' : 'claude';
+        await callApi('POST', `/api/tasks/${toRouteId(taskId)}/message`, { message: args.message, from });
+        return { content: [{ type: 'text', text: `✓ Đã gửi chỉ dẫn cho task "${taskId}"` }] };
+      } catch (err: unknown) { return handleError(err); }
+    },
+  );
+
+  server.tool(
     'hub_pause',
     'Tạm dừng một task',
     {

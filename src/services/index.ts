@@ -8,6 +8,7 @@ import { getPostDoneArtifacts } from '../post-done.js';
 import path from 'node:path';
 import os from 'node:os';
 import crypto from 'node:crypto';
+import { effectiveBrainMode, effectiveBrainPermission } from '../brain/mode.js';
 import { execFile, execFileSync } from 'node:child_process';
 import { promisify } from 'node:util';
 import { z, ZodError } from 'zod';
@@ -5272,6 +5273,60 @@ export class AppService {
   }
 
   // --- Task Notes ---
+  /**
+   * Delivers an instruction to a running worker through `.agenthub/inbox.md`, which the worker
+   * protocol reads after every big step. `agenthub ask` also returns the first entry written after
+   * its question, so this is how a question gets answered.
+   */
+  sendTaskMessage(idParam: string, raw: unknown): { ok: true; taskId: string; at: string } {
+    const parsed = z.object({ message: z.string().trim().min(1).max(20_000), from: z.string().trim().min(1).max(40).optional() }).safeParse(raw);
+    if (!parsed.success) throw new HttpError(400, 'bad_request', 'message là bắt buộc (tối đa 20000 ký tự)');
+    const taskId = toTaskId(idParam);
+    const task = this.taskRepo.get(taskId);
+    if (!task) throw new HttpError(404, 'not_found', `Task "${taskId}" không tồn tại`);
+    if (task.status !== 'running' || !task.worktreePath) {
+      throw new HttpError(409, 'conflict', `Task "${taskId}" không đang chạy (${task.status}); dùng hub_update_task appendBody để bổ sung đề bài cho lượt sau`);
+    }
+    const at = new Date().toISOString();
+    const dir = path.join(task.worktreePath, '.agenthub');
+    fs.mkdirSync(dir, { recursive: true });
+    fs.appendFileSync(path.join(dir, 'inbox.md'), `## ${at} · ${parsed.data.from || 'hub'}\n${parsed.data.message}\n\n`);
+    this.scheduler.getEventBus().emit('task.message', taskId, { from: parsed.data.from || 'hub', at });
+    return { ok: true, taskId, at };
+  }
+
+  /**
+   * A running worker asks a question without ending its run (`agenthub ask`). With the brain in
+   * auto mode the brain answers; otherwise the user is notified (dashboard, Telegram reply).
+   */
+  askFromWorker(idParam: string, raw: unknown): { questionId: string; askedAt: string; routedTo: 'brain' | 'user' } {
+    const parsed = z.object({ question: z.string().trim().min(1).max(4_000) }).safeParse(raw);
+    if (!parsed.success) throw new HttpError(400, 'bad_request', 'question là bắt buộc (tối đa 4000 ký tự)');
+    const taskId = toTaskId(idParam);
+    const task = this.taskRepo.get(taskId);
+    if (!task) throw new HttpError(404, 'not_found', `Task "${taskId}" không tồn tại`);
+    if (task.status !== 'running') throw new HttpError(409, 'conflict', `Task "${taskId}" không đang chạy (${task.status})`);
+    const project = this.projectRepo.get(task.projectId);
+    const department = project?.departmentId ? this.departmentRepo?.get(project.departmentId) : undefined;
+    const questionId = crypto.randomUUID();
+    const askedAt = new Date().toISOString();
+    const question = parsed.data.question;
+    let routedTo: 'brain' | 'user' = 'user';
+    if (this.chatService && effectiveBrainMode(task.projectId, project, this.config.brain, department) === 'auto') {
+      const sessionId = `brain:${task.projectId}`;
+      const permission = effectiveBrainPermission(project, this.config.brain, department);
+      this.chatService.getOrCreateSession(sessionId, { title: `Bộ não · ${task.projectId}`, kind: 'brain', projectId: task.projectId, mode: permission === 'full' ? 'full' : 'safe', model: this.config.brain.model });
+      this.chatService.sendMessage(
+        sessionId,
+        `CÂU HỎI TỪ WORKER [${questionId}] task ${taskId} ("${task.title}") đang chạy và chờ trả lời tối đa 10 phút:\n${question}\n\nTrả lời bằng hub_task_message với id "${taskId}". Nếu cần người dùng quyết định, dùng hub_notify để hỏi họ.`,
+        { queueIfBusy: true },
+      );
+      routedTo = 'brain';
+    }
+    this.scheduler.getEventBus().emit('task.question', taskId, { questionId, question, routedTo, title: task.title });
+    return { questionId, askedAt, routedTo };
+  }
+
   createTaskNote(idParam: string, raw: unknown): TaskNoteRow {
     const taskId = toTaskId(idParam);
     const task = this.taskRepo.get(taskId);

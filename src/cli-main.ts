@@ -595,6 +595,9 @@ async function main() {
     case 'note':
       await cmdNote(config, args.slice(1));
       break;
+    case 'ask':
+      await cmdAsk(config, args.slice(1));
+      break;
     case 'notes':
       await cmdNotes(config, args.slice(1));
       break;
@@ -634,6 +637,7 @@ Cách dùng:
   agenthub claude-sessions --summary  Tóm tắt phiên Claude và chi phí 24 giờ qua
   agenthub claude-failover [status|clear] Xem hoặc tắt failover Claude
   agenthub note "<nội dung>"          Gửi ghi chú từ task đang chạy
+  agenthub ask "<câu hỏi>"            Worker hỏi giữa chừng, chờ trả lời tối đa 10 phút
   agenthub notes [--since <id>]       Xem ghi chú của các task đang chạy cùng project
 `);
   }
@@ -1513,6 +1517,98 @@ export async function cmdNote(
     console.error(`Không thể kết nối tới AgentHub daemon tại http://127.0.0.1:${port}:`, (err as Error).message);
     process.exit(1);
   }
+}
+
+/** Entries `## <ISO time> · <from>` that sendTaskMessage appends to .agenthub/inbox.md. */
+export function inboxEntriesAfter(inbox: string, afterIso: string): string[] {
+  const after = Date.parse(afterIso);
+  return inbox.split(/^(?=## )/m)
+    .map((entry) => entry.trim())
+    .filter((entry) => {
+      const at = Date.parse(/^## (\S+)/.exec(entry)?.[1] || '');
+      return !Number.isNaN(at) && at >= after;
+    });
+}
+
+/** The worktree root of the running task: the nearest folder holding .agenthub/task.md. */
+function findTaskWorktree(start: string): string | undefined {
+  let dir = path.resolve(start);
+  for (;;) {
+    if (fs.existsSync(path.join(dir, '.agenthub', 'task.md'))) return dir;
+    const parent = path.dirname(dir);
+    if (parent === dir) return undefined;
+    dir = parent;
+  }
+}
+
+export const ASK_TIMEOUT_MS = 10 * 60 * 1000;
+
+/**
+ * `agenthub ask "<câu hỏi>"`: a worker asks without ending its run and waits for the answer in its
+ * own inbox file, so waiting costs nothing but a stat every few seconds. 10 minutes stays under the
+ * watchdog's silence limits; past it the worker is told to write BLOCKED as before.
+ */
+export async function cmdAsk(
+  config: AgentHubConfig,
+  extraArgs: string[],
+  options: { timeoutMs?: number; pollMs?: number } = {},
+): Promise<void> {
+  const question = extraArgs.join(' ').trim();
+  if (!question) {
+    console.error('Cách dùng: agenthub ask "<câu hỏi>"');
+    process.exit(1);
+  }
+  const taskId = process.env.AGENTHUB_TASK_ID;
+  if (!taskId) {
+    console.error('Lỗi: Biến môi trường AGENTHUB_TASK_ID không được thiết lập (lệnh này chỉ dùng trong task đang chạy).');
+    process.exit(1);
+  }
+  const worktree = findTaskWorktree(process.cwd());
+  if (!worktree) {
+    console.error('Lỗi: không tìm thấy .agenthub/task.md từ thư mục hiện tại.');
+    process.exit(1);
+  }
+  const port = config.port || 7700;
+  const token = readExistingToken(config.tokenPath || getTokenPath());
+  if (!token) {
+    console.error('Lỗi: Không tìm thấy token xác thực.');
+    process.exit(1);
+  }
+  let asked: { askedAt: string; routedTo: 'brain' | 'user' };
+  try {
+    const res = await fetch(`http://127.0.0.1:${port}/api/tasks/${encodeURIComponent(taskId.replace(/\//g, '~'))}/questions`, {
+      method: 'POST',
+      headers: { Host: `127.0.0.1:${port}`, Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ question }),
+    });
+    if (!res.ok) {
+      console.error(`Lỗi từ daemon API (${res.status}): ${await res.text()}`);
+      process.exit(1);
+    }
+    asked = (await res.json()) as { askedAt: string; routedTo: 'brain' | 'user' };
+  } catch (err) {
+    console.error(`Không thể kết nối tới AgentHub daemon tại http://127.0.0.1:${port}:`, (err as Error).message);
+    process.exit(1);
+  }
+  console.log(`Đã gửi câu hỏi cho ${asked.routedTo === 'brain' ? 'bộ não' : 'người dùng'}, đang chờ trả lời...`);
+  const inboxPath = path.join(worktree, '.agenthub', 'inbox.md');
+  const deadline = Date.now() + (options.timeoutMs ?? ASK_TIMEOUT_MS);
+  const pollMs = options.pollMs ?? 3000;
+  while (Date.now() < deadline) {
+    let answers: string[] = [];
+    try {
+      answers = inboxEntriesAfter(fs.readFileSync(inboxPath, 'utf8'), asked.askedAt);
+    } catch {
+      // no inbox yet
+    }
+    if (answers.length > 0) {
+      console.log(`\n--- Trả lời ---\n${answers.join('\n\n')}`);
+      return;
+    }
+    await new Promise((resolve) => setTimeout(resolve, pollMs));
+  }
+  console.log('Chưa có trả lời sau 10 phút. Ghi `.agenthub/BLOCKED` với mục `## Cần quyết định` chứa câu hỏi này rồi kết thúc lượt.');
+  process.exitCode = 2;
 }
 
 export async function cmdNotes(

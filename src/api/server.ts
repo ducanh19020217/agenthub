@@ -700,6 +700,16 @@ export async function createServer(
     return reply.status(201).send(note);
   });
 
+  fastify.post('/api/tasks/:id/message', async (req: FastifyRequest) => {
+    const { id } = req.params as { id: string };
+    return service.sendTaskMessage(id, req.body);
+  });
+
+  fastify.post('/api/tasks/:id/questions', async (req: FastifyRequest) => {
+    const { id } = req.params as { id: string };
+    return service.askFromWorker(id, req.body);
+  });
+
   fastify.get('/api/tasks/:id/notes', async (req: FastifyRequest) => {
     const { id } = req.params as { id: string };
     return service.getTaskNotes(id);

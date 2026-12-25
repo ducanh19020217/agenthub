@@ -1146,6 +1146,18 @@ export class TelegramBotService {
     }
 
     // 2. Allowed chat - check if user has a pending state (e.g. entering feedback for reject)
+    // A reply to a worker question goes straight to that task's inbox.
+    const askedTask = msg.reply_to_message?.text?.match(/Hỏi từ task: (\S+)/)?.[1];
+    if (askedTask && rawText && !rawText.startsWith('/')) {
+      try {
+        this.service.sendTaskMessage(askedTask, { message: rawText, from: 'telegram' });
+        await this.sendMessage(chatId, `✅ Đã gửi trả lời cho task <code>${this.escapeHtml(askedTask)}</code>`);
+      } catch (error) {
+        await this.sendMessage(chatId, `❌ Không gửi được trả lời: ${this.escapeHtml(error instanceof Error ? error.message : String(error))}`);
+      }
+      return;
+    }
+    // 2. Allowed chat - check if user has a pending state (e.g. entering feedback for reject)
     if (msg.reply_to_message?.text && rawText) {
       const displayId = msg.reply_to_message.text.match(/\[([^\]]+)\]/)?.[1];
       const target = displayId ? this.triageReplies.get(displayId) : undefined;
@@ -4110,6 +4122,16 @@ export class TelegramBotService {
         this.broadcastMessage(
           `${prefix}⚠️ <b>Task bị chặn</b>\nID: <code>${taskId}</code>\nTiêu đề: <b>${this.escapeHtml(title)}</b>${reason}`,
           { inline_keyboard: keyboard },
+        );
+        break;
+      }
+
+      case 'task.question': {
+        // With the brain in auto mode it answers by itself; the user is only asked otherwise.
+        if (p.routedTo === 'brain' || typeof p.question !== 'string') return;
+        const title = this.resolveTaskTitle(taskId, p);
+        this.broadcastMessage(
+          `${prefix}❓ <b>Worker đang hỏi</b> (chờ tối đa 10 phút)\nHỏi từ task: <code>${taskId}</code>\nTiêu đề: <b>${this.escapeHtml(title)}</b>\n\n${this.escapeHtml(p.question)}\n\n<i>Bấm Reply vào tin này để trả lời.</i>`,
         );
         break;
       }

@@ -370,6 +370,15 @@ export class NotificationService {
         break;
       }
 
+      case 'task.question': {
+        // The brain answers on its own when it gets the question; only the user path needs a ping.
+        if (p.routedTo === 'brain') break;
+        const title = this.resolveTaskTitle(taskId, p);
+        const question = typeof p.question === 'string' ? `: ${p.question}` : '';
+        this.notify(`${this.appName}: ${title} đang hỏi và chờ trả lời${question}`, 'critical');
+        break;
+      }
+
       case 'task.blocked': {
         const title = this.resolveTaskTitle(taskId, p);
         const reason = typeof p.message === 'string' ? `: ${p.message}` : typeof p.reason === 'string' ? ` (${p.reason})` : '';

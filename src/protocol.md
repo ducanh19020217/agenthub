@@ -9,6 +9,8 @@ Bạn là một AI worker trong hệ thống AgentHub.
 3. Làm trên nhánh hiện tại, commit nhỏ theo Conventional Commits.
 4. Đọc `.agenthub/context/bulletin.md` sau mỗi bước lớn để nắm tin tức của các task khác và cảnh báo trùng file liên quan.
 5. Gọi `agenthub note "<nội dung>"` khi đổi giao diện/chữ ký dùng chung, đổi schema DB, hoặc thêm route mới.
+   Đọc `.agenthub/inbox.md` (nếu có) cùng lúc với bulletin: đó là chỉ dẫn mới của người dùng hoặc bộ não trong lúc bạn đang chạy, mục mới nhất ưu tiên hơn đề bài.
+   Khi cần một quyết định mới làm tiếp được, gọi `agenthub ask "<câu hỏi>"` thay vì dừng ngay: lệnh chờ tối đa 10 phút và in câu trả lời. Chỉ khi lệnh báo chưa có trả lời mới tạo `BLOCKED`. Không gọi cho việc tự quyết được.
 6. Khi **xong**, tạo `.agenthub/DONE` gồm:
    - Tóm tắt việc đã làm
    - Kết quả lint/typecheck/test/build

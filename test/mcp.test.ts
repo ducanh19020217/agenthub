@@ -768,7 +768,9 @@ describe('AgentHub MCP Server Tools', () => {
       name: 'hub_wait',
       arguments: { ids: ['proj/t-done'] },
     })) as { content: Array<{ type: string; text: string }> };
-    expect(immRes.content[0].text).toContain('Task "proj/t-done" đang ở trạng thái [done]: Done Task');
+    const imm = JSON.parse(immRes.content[0].text);
+    expect(imm).toMatchObject({ mode: 'any', complete: true, timedOut: false });
+    expect(imm.tasks).toEqual([expect.objectContaining({ id: 'proj/t-done', title: 'Done Task', status: 'done', changed: true, next: 'Không cần làm gì' })]);
 
     // 2. Wait for pending task to reach review_ready via SSE
     ctx.taskRepo.insert({
@@ -791,7 +793,32 @@ describe('AgentHub MCP Server Tools', () => {
 
     const waitRes = (await waitPromise) as { content: Array<{ type: string; text: string }> };
     clearInterval(intervalTimer);
-    expect(waitRes.content[0].text).toContain('✓ Task "proj/t-wait" đã chuyển sang trạng thái [review]');
+    const waited = JSON.parse(waitRes.content[0].text);
+    expect(waited.complete).toBe(true);
+    expect(waited.tasks[0]).toMatchObject({ id: 'proj/t-wait', status: 'review', changed: true });
+  });
+
+  it('hub_wait mode all waits for every task and reports partial progress on timeout', async () => {
+    ctx.projectRepo.insert({ id: 'proj', name: 'proj', path: tmpDir, defaultBranch: 'main', envTemplate: null, maxParallel: 1 });
+    ctx.taskRepo.insert({ id: 'proj/a', projectId: 'proj', slug: 'a', title: 'A', status: 'done' });
+    ctx.taskRepo.insert({ id: 'proj/b', projectId: 'proj', slug: 'b', title: 'B', status: 'running' });
+
+    const partial = (await client.callTool({ name: 'hub_wait', arguments: { ids: ['proj/a', 'proj/b'], mode: 'all', timeoutSec: 1 } })) as { content: Array<{ text: string }> };
+    const partialResult = JSON.parse(partial.content[0].text);
+    expect(partialResult).toMatchObject({ mode: 'all', complete: false, timedOut: true });
+    expect(partialResult.tasks.map((task: { id: string; changed: boolean }) => [task.id, task.changed])).toEqual([['proj/a', true], ['proj/b', false]]);
+    expect(partialResult.tasks[1].next).toBe('Đang chạy: gọi lại hub_wait');
+
+    const waitAll = client.callTool({ name: 'hub_wait', arguments: { ids: ['proj/a', 'proj/b'], mode: 'all', timeoutSec: 5 } });
+    const timer = setInterval(() => {
+      ctx.taskRepo.update('proj/b', { status: 'blocked', blockedReport: '## Cần quyết định\n1. Giữ API cũ\n2. Đổi API' });
+      ctx.scheduler.getEventBus().emit('task.blocked', 'proj/b');
+    }, 150);
+    const all = JSON.parse(((await waitAll) as { content: Array<{ text: string }> }).content[0].text);
+    clearInterval(timer);
+    expect(all).toMatchObject({ mode: 'all', complete: true, timedOut: false });
+    expect(all.tasks[1]).toMatchObject({ id: 'proj/b', status: 'blocked', changed: true });
+    expect(all.tasks[1].summary).toContain('Cần quyết định');
   });
 
   it('hub_brain updates Claude brain status', async () => {

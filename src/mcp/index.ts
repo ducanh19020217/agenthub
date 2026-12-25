@@ -1410,17 +1410,21 @@ export function createMcpServer(options?: McpServerOptions): McpServer {
   // 13. hub_wait
   server.tool(
     'hub_wait',
-    'Chờ đến khi một task được theo dõi chuyển sang review, blocked, failed, waiting_quota hoặc done',
+    'Chờ task chuyển sang review, blocked, failed, waiting_quota hoặc done. mode "any" (mặc định) trả về khi một task đổi trạng thái; mode "all" chờ đủ mọi task trong ids. Kết quả là JSON gọn cho từng task: trạng thái, tóm tắt báo cáo DONE/BLOCKED, số commit và việc nên làm tiếp.',
     {
       ids: z.array(z.string()).optional().describe('Danh sách task ID cần chờ (nếu để trống, chờ task bất kỳ)'),
       timeoutSec: z.number().int().positive().optional().describe('Thời gian chờ tối đa bằng giây (mặc định 600, tối đa 1800)'),
+      mode: z.enum(['any', 'all']).optional().describe('any: trả về khi một task đổi trạng thái (mặc định); all: chờ đủ mọi task trong ids'),
     },
     async (args) => {
       try {
         const timeoutSec = Math.min(Math.max(1, args.timeoutSec ?? 600), 1800);
-        const targetIds = args.ids && args.ids.length > 0 ? args.ids.map(toTaskId) : undefined;
+        const targetIds = args.ids && args.ids.length > 0 ? [...new Set(args.ids.map(toTaskId))] : undefined;
+        const mode: 'any' | 'all' = targetIds && args.mode === 'all' ? 'all' : 'any';
+        const startedAt = Date.now();
+        /** Task id → the status it reached while we waited (or already had). */
+        const reached = new Map<string, string>();
 
-        // 1. Check if any target task is ALREADY in an actionable/terminal status
         const terminalStatuses = new Set(['review', 'blocked', 'failed', 'waiting_quota', 'done']);
         const isWaitable = (task: Record<string, unknown>): boolean => {
           if (String(task.status) !== 'review') return terminalStatuses.has(String(task.status));
@@ -1431,96 +1435,85 @@ export function createMcpServer(options?: McpServerOptions): McpServer {
           // A Codex step (gate or final) is run by the scheduler, so it is not waitable yet.
           return step >= chain.length || (current?.mode === 'final' && !String(current.reviewer || '').startsWith('codex:'));
         };
-        if (targetIds && targetIds.length > 0) {
-          for (const id of targetIds) {
+        const complete = (): boolean => (mode === 'all' && targetIds
+          ? targetIds.every((id) => reached.has(id))
+          : reached.size > 0);
+        const checkCurrent = async (): Promise<void> => {
+          for (const id of targetIds || []) {
+            if (reached.has(id)) continue;
             try {
               const data = await callApi<Record<string, unknown>>('GET', `/api/tasks/${toRouteId(id)}`);
-              const t = (data.task || data) as Record<string, unknown>;
-              if (t && isWaitable(t)) {
-                return {
-                  content: [{
-                    type: 'text',
-                    text: `Task "${t.id}" đang ở trạng thái [${t.status}]: ${t.title}`,
-                  }],
-                };
-              }
+              const task = (data.task || data) as Record<string, unknown>;
+              if (task && isWaitable(task)) reached.set(id, String(task.status));
             } catch {
-              // Task might not exist yet or error, proceed to wait
+              // The task may not exist yet; its event can still arrive.
             }
           }
-        }
+        };
 
-        // 2. Connect to SSE
-        return await new Promise<{ content: Array<{ type: 'text'; text: string }>; isError?: boolean }>((resolve) => {
-          let token: string;
-          try {
-            token = getToken();
-          } catch (e) {
-            resolve(handleError(e));
-            return;
-          }
+        await checkCurrent();
+        let timedOut = false;
+        if (!complete()) {
+          const outcome = await new Promise<'done' | 'timeout' | { error: unknown }>((resolve) => {
+            let token: string;
+            try {
+              token = getToken();
+            } catch (e) {
+              resolve({ error: e });
+              return;
+            }
+            const port = getPort();
+            const abortController = new AbortController();
+            let settled = false;
+            const finish = (value: 'done' | 'timeout' | { error: unknown }) => {
+              if (settled) return;
+              settled = true;
+              clearTimeout(timer);
+              abortController.abort();
+              resolve(value);
+            };
+            const timer = setTimeout(() => finish('timeout'), timeoutSec * 1000);
+            const targetEventTypes: Record<string, string> = {
+              'task.review_ready': 'review',
+              'task.blocked': 'blocked',
+              'task.failed': 'failed',
+              'task.waiting_quota': 'waiting_quota',
+              'task.done': 'done',
+            };
 
-          const port = getPort();
-          const abortController = new AbortController();
-          const timer = setTimeout(() => {
-            abortController.abort();
-            resolve({
-              content: [{
-                type: 'text',
-                text: `Hết thời gian chờ (${timeoutSec}s). Chưa có task nào chuyển trạng thái.`,
-              }],
-            });
-          }, timeoutSec * 1000);
-
-          const targetEventTypes: Record<string, string> = {
-            'task.review_ready': 'review',
-            'task.blocked': 'blocked',
-            'task.failed': 'failed',
-            'task.waiting_quota': 'waiting_quota',
-            'task.done': 'done',
-          };
-
-          const url = `${getBaseUrl()}/api/events?token=${token}`;
-
-          fetch(url, {
-            headers: { Host: `127.0.0.1:${port}` },
-            signal: abortController.signal,
-          })
-            .then(async (res) => {
-              if (!res.ok || !res.body) {
-                clearTimeout(timer);
-                resolve({
-                  content: [{ type: 'text', text: `Lỗi kết nối SSE: ${res.status}` }],
-                  isError: true,
-                });
-                return;
-              }
-
-              const reader = res.body.getReader();
-              const decoder = new TextDecoder();
-              let buffer = '';
-
-              try {
-                while (true) {
-                  const { done, value } = await reader.read();
-                  if (done) break;
-                  buffer += decoder.decode(value, { stream: true });
-                  const parts = buffer.split('\n\n');
-                  buffer = parts.pop() || '';
-
-                  for (const part of parts) {
-                    const lines = part.split('\n');
-                    let eventType = '';
-                    let dataStr = '';
-                    for (const line of lines) {
-                      if (line.startsWith('event: ')) {
-                        eventType = line.slice(7).trim();
-                      } else if (line.startsWith('data: ')) {
-                        dataStr = line.slice(6).trim();
+            fetch(`${getBaseUrl()}/api/events?token=${token}`, {
+              headers: { Host: `127.0.0.1:${port}` },
+              signal: abortController.signal,
+            })
+              .then(async (res) => {
+                if (!res.ok || !res.body) {
+                  finish({ error: new Error(`Lỗi kết nối SSE: ${res.status}`) });
+                  return;
+                }
+                // A task may have changed between the first check and the stream opening.
+                await checkCurrent();
+                if (complete()) {
+                  finish('done');
+                  return;
+                }
+                const reader = res.body.getReader();
+                const decoder = new TextDecoder();
+                let buffer = '';
+                try {
+                  while (!settled) {
+                    const { done, value } = await reader.read();
+                    if (done) break;
+                    buffer += decoder.decode(value, { stream: true });
+                    const parts = buffer.split('\n\n');
+                    buffer = parts.pop() || '';
+                    for (const part of parts) {
+                      let eventType = '';
+                      let dataStr = '';
+                      for (const line of part.split('\n')) {
+                        if (line.startsWith('event: ')) eventType = line.slice(7).trim();
+                        else if (line.startsWith('data: ')) dataStr = line.slice(6).trim();
                       }
-                    }
-
-                    if (eventType in targetEventTypes) {
+                      if (!(eventType in targetEventTypes)) continue;
                       let data: { taskId?: string; payload?: { taskId?: string } } = {};
                       try {
                         data = JSON.parse(dataStr) as { taskId?: string; payload?: { taskId?: string } };
@@ -1528,34 +1521,68 @@ export function createMcpServer(options?: McpServerOptions): McpServer {
                         // ignore
                       }
                       const taskId = data.taskId || data.payload?.taskId || '';
-                      if (!targetIds || targetIds.includes(taskId)) {
-                        clearTimeout(timer);
-                        abortController.abort();
-                        const status = targetEventTypes[eventType];
-                        resolve({
-                          content: [{
-                            type: 'text',
-                            text: `✓ Task "${taskId}" đã chuyển sang trạng thái [${status}]`,
-                          }],
-                        });
+                      if (!taskId || (targetIds && !targetIds.includes(taskId))) continue;
+                      reached.set(taskId, targetEventTypes[eventType]);
+                      if (complete()) {
+                        finish('done');
                         return;
                       }
                     }
                   }
+                } catch (err: unknown) {
+                  if ((err as { name?: string })?.name !== 'AbortError') finish({ error: err });
                 }
-              } catch (err: unknown) {
-                const errObj = err as { name?: string };
-                if (errObj?.name !== 'AbortError') {
-                  clearTimeout(timer);
-                  resolve(handleError(err));
-                }
-              }
-            })
-            .catch((err: unknown) => {
-              clearTimeout(timer);
-              resolve(handleError(err));
-            });
-        });
+              })
+              .catch((err: unknown) => {
+                if ((err as { name?: string })?.name !== 'AbortError') finish({ error: err });
+              });
+          });
+          if (typeof outcome === 'object') return handleError(outcome.error);
+          timedOut = outcome === 'timeout';
+        }
+
+        const clip = (text: unknown, max = 600): string | undefined => {
+          if (typeof text !== 'string' || !text.trim()) return undefined;
+          const flat = text.replace(/\n{3,}/g, '\n\n').trim();
+          return flat.length > max ? `${flat.slice(0, max)}…` : flat;
+        };
+        const nextStep: Record<string, string> = {
+          review: 'Đọc diff (hub_task) rồi gọi hub_review',
+          blocked: 'Đọc summary, bổ sung đề bài (hub_update_task) hoặc trả lời rồi gọi hub_retry',
+          failed: 'Xem hub_task_log rồi gọi hub_retry',
+          waiting_quota: 'Không cần làm gì: hub tự chạy lại khi có quota',
+          done: 'Không cần làm gì',
+        };
+        const tasks = [];
+        for (const id of targetIds || [...reached.keys()]) {
+          const entry: Record<string, unknown> = { id };
+          try {
+            const data = await callApi<Record<string, unknown>>('GET', `/api/tasks/${toRouteId(id)}`);
+            const task = (data.task || data) as Record<string, unknown>;
+            const status = reached.get(id) || String(task.status);
+            entry.title = task.title;
+            entry.status = status;
+            entry.changed = reached.has(id);
+            const summary = clip(status === 'blocked' || status === 'failed'
+              ? (data.blockedReason || data.blockedContent || data.doneReport)
+              : (data.doneReport || data.doneContent));
+            if (summary) entry.summary = summary;
+            if (Array.isArray(data.commits)) entry.commits = data.commits.length;
+            entry.next = nextStep[status] || 'Đang chạy: gọi lại hub_wait';
+          } catch (err: unknown) {
+            entry.status = reached.get(id) || 'unknown';
+            entry.error = err instanceof Error ? err.message : String(err);
+          }
+          tasks.push(entry);
+        }
+        const result = {
+          mode,
+          complete: complete(),
+          timedOut,
+          waitedSec: Math.round((Date.now() - startedAt) / 1000),
+          tasks,
+        };
+        return { content: [{ type: 'text', text: JSON.stringify(result) }] };
       } catch (err: unknown) {
         return handleError(err);
       }

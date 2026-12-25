@@ -1408,15 +1408,12 @@ export function createMcpServer(options?: McpServerOptions): McpServer {
   );
 
   // 13. hub_wait
-  server.tool(
-    'hub_wait',
-    'Chờ task chuyển sang review, blocked, failed, waiting_quota hoặc done. mode "any" (mặc định) trả về khi một task đổi trạng thái; mode "all" chờ đủ mọi task trong ids. Kết quả là JSON gọn cho từng task: trạng thái, tóm tắt báo cáo DONE/BLOCKED, số commit và việc nên làm tiếp.',
-    {
+  const waitSchema = {
       ids: z.array(z.string()).optional().describe('Danh sách task ID cần chờ (nếu để trống, chờ task bất kỳ)'),
       timeoutSec: z.number().int().positive().optional().describe('Thời gian chờ tối đa bằng giây (mặc định 600, tối đa 1800)'),
       mode: z.enum(['any', 'all']).optional().describe('any: trả về khi một task đổi trạng thái (mặc định); all: chờ đủ mọi task trong ids'),
-    },
-    async (args) => {
+    };
+  const waitForTasks = async (args: { ids?: string[]; timeoutSec?: number; mode?: 'any' | 'all' }): Promise<{ content: Array<{ type: 'text'; text: string }>; isError?: boolean }> => {
       try {
         const timeoutSec = Math.min(Math.max(1, args.timeoutSec ?? 600), 1800);
         const targetIds = args.ids && args.ids.length > 0 ? [...new Set(args.ids.map(toTaskId))] : undefined;
@@ -1583,6 +1580,41 @@ export function createMcpServer(options?: McpServerOptions): McpServer {
           tasks,
         };
         return { content: [{ type: 'text', text: JSON.stringify(result) }] };
+      } catch (err: unknown) {
+        return handleError(err);
+      }
+    };
+
+  server.tool(
+    'hub_wait',
+    'Chờ task chuyển sang review, blocked, failed, waiting_quota hoặc done. mode "any" (mặc định) trả về khi một task đổi trạng thái; mode "all" chờ đủ mọi task trong ids. Kết quả là JSON gọn cho từng task: trạng thái, tóm tắt báo cáo DONE/BLOCKED, số commit và việc nên làm tiếp.',
+    waitSchema,
+    waitForTasks,
+  );
+
+  server.tool(
+    'hub_run',
+    'Giao một việc đơn lẻ và chờ kết quả trong một lần gọi: tạo task, đưa vào hàng đợi, chờ tới khi review/blocked/failed/waiting_quota/done rồi trả JSON như hub_wait. Hết thời gian chờ thì gọi hub_wait với id trả về. Kế hoạch từ 2 task trở lên dùng hub_create_batch.',
+    {
+      project: z.string().describe('ID của project'),
+      slug: z.string().describe('Slug định danh task'),
+      title: z.string().describe('Tiêu đề task'),
+      body: z.string().describe('Đề bài task dạng markdown'),
+      level: z.enum(['easy', 'hard']).optional().describe('Độ khó của task (easy hoặc hard)'),
+      modelChain: z.array(z.string()).optional().describe('Chuỗi model chỉ định'),
+      timeoutSec: z.number().int().positive().optional().describe('Thời gian chờ tối đa bằng giây (mặc định 1800, tối đa 1800)'),
+    },
+    async (args) => {
+      try {
+        assertProject(args.project, 'Tạo task');
+        const { timeoutSec, ...task } = args;
+        const res = await callApi<{ id: string }>('POST', '/api/tasks', {
+          ...task,
+          start: true,
+          fromClaude: true,
+          sessionId: options?.chatSessionId || process.env.AGENTHUB_CHAT_SESSION_ID,
+        });
+        return await waitForTasks({ ids: [res.id], mode: 'all', timeoutSec: timeoutSec ?? 1800 });
       } catch (err: unknown) {
         return handleError(err);
       }

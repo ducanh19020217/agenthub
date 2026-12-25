@@ -821,6 +821,28 @@ describe('AgentHub MCP Server Tools', () => {
     expect(all.tasks[1].summary).toContain('Cần quyết định');
   });
 
+  it('hub_run creates a queued task and returns its result in one call', async () => {
+    const repo = path.join(tmpDir, 'run-repo');
+    fs.mkdirSync(repo);
+    execFileSync('git', ['init', '-q'], { cwd: repo });
+    execFileSync('git', ['symbolic-ref', 'HEAD', 'refs/heads/main'], { cwd: repo });
+    execFileSync('git', ['-c', 'user.email=t@example.com', '-c', 'user.name=t', 'commit', '-q', '--allow-empty', '-m', 'init'], { cwd: repo });
+    ctx.service.createProject({ name: 'runproj', path: repo });
+
+    // The test hub has no worker profile, so the new task goes straight to waiting_quota and
+    // hub_run returns at once with what to do next.
+    const result = JSON.parse(((await client.callTool({
+      name: 'hub_run',
+      arguments: { project: 'runproj', slug: 'one-call', title: 'One call', body: 'x', timeoutSec: 5 },
+    })) as { content: Array<{ text: string }> }).content[0].text);
+    expect(result).toMatchObject({ mode: 'all', complete: true, timedOut: false });
+    expect(result.tasks).toEqual([expect.objectContaining({ id: 'runproj/one-call', title: 'One call', status: 'waiting_quota', changed: true })]);
+    expect(ctx.taskRepo.get('runproj/one-call')).toBeTruthy();
+
+    const refused = (await client.callTool({ name: 'hub_run', arguments: { project: 'missing', slug: 's', title: 't', body: 'x' } })) as { isError?: boolean };
+    expect(refused.isError).toBe(true);
+  });
+
   it('hub_brain updates Claude brain status', async () => {
     const res = (await client.callTool({
       name: 'hub_brain',

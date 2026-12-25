@@ -11,7 +11,7 @@ import { createServer } from '../src/api/server.js';
 import { createContext, DaemonContext } from '../src/daemon.js';
 import { loadConfig } from '../src/config.js';
 import { getOrCreateToken } from '../src/auth.js';
-import { createMcpServer } from '../src/mcp/index.js';
+import { applyAutoToolsets, createMcpServer, hiddenMcpTools, MCP_TOOL_GROUPS } from '../src/mcp/index.js';
 import { Engine } from '../src/engines/index.js';
 import { saveOpenProjectKey } from '../src/integrations/openproject/secrets.js';
 import { OpenProjectSourceSchema } from '../src/config.js';
@@ -85,6 +85,41 @@ describe('AgentHub MCP Server Tools', () => {
     delete process.env.AGENTHUB_AGY_HOMES;
     delete process.env.AGENTHUB_DEFAULT_LOG_DIR;
     delete process.env.AGENTHUB_AGY_BIN;
+  });
+
+  it('hides tool groups the session cannot use and marks read-only tools', async () => {
+    const autoServer = createMcpServer({ port, token, baseUrl: `http://127.0.0.1:${port}` });
+    const hidden = await applyAutoToolsets(autoServer, { port, token, baseUrl: `http://127.0.0.1:${port}` });
+    // The test hub has one OpenProject source, but no Gitea or remote deploy, and this is no hub chat.
+    expect(hidden.sort()).toEqual(['hub_gitea_sync', 'hub_remote_deploy', 'permission_prompt'].sort());
+    const [autoClientTransport, autoServerTransport] = InMemoryTransport.createLinkedPair();
+    await autoServer.connect(autoServerTransport);
+    const autoClient = new Client({ name: 'auto-client', version: '1.0' }, { capabilities: {} });
+    await autoClient.connect(autoClientTransport);
+    try {
+      const { tools } = await autoClient.listTools();
+      const names = tools.map((tool) => tool.name);
+      expect(names).not.toContain('hub_gitea_sync');
+      expect(names).toContain('hub_ticket_get');
+      expect(names).toContain('hub_create_task');
+      expect(names).toContain('hub_project_settings');
+      expect(tools.find((tool) => tool.name === 'hub_tasks')?.annotations?.readOnlyHint).toBe(true);
+      expect(tools.find((tool) => tool.name === 'hub_cancel')?.annotations?.destructiveHint).toBe(true);
+    } finally {
+      await autoClient.close();
+    }
+  });
+
+  it('keeps every tool when the hub cannot be read', async () => {
+    const offline = createMcpServer({ port: 1, token: 'x', baseUrl: 'http://127.0.0.1:1' });
+    expect(await applyAutoToolsets(offline, { port: 1, token: 'x', baseUrl: 'http://127.0.0.1:1' }, 300)).toEqual([]);
+  });
+
+  it('chooses hidden groups from integrations in use', () => {
+    const base = { hubChat: true, openProjectSources: 1, giteaProjects: 1, remoteDeployProjects: 1 };
+    expect(hiddenMcpTools(base)).toEqual([]);
+    expect(hiddenMcpTools({ ...base, hubChat: false })).toEqual(['permission_prompt']);
+    expect(hiddenMcpTools({ ...base, openProjectSources: 0 })).toEqual([...MCP_TOOL_GROUPS.tracker]);
   });
 
   it('handles daemon down error gracefully when server is unreachable', async () => {

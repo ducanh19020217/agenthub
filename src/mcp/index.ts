@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import { hubVersion } from '../version.js';
 import { execFile } from 'node:child_process';
-import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { McpServer, type RegisteredTool } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { z } from 'zod';
 import { getTokenPath, readExistingToken } from '../auth.js';
@@ -148,11 +148,57 @@ export interface McpServerOptions {
   projectId?: string;
 }
 
+/** Tool groups that a session only gets when it can use them. */
+export const MCP_TOOL_GROUPS = {
+  tracker: ['hub_tracker_sync', 'hub_ticket_decision', 'hub_ticket_triage_input', 'hub_ticket_get', 'hub_ticket_search', 'hub_ticket_create', 'hub_ticket_update', 'hub_daily_report', 'hub_openproject_clone_source', 'hub_timesheet_get', 'hub_timesheet_add'],
+  gitea: ['hub_gitea_sync'],
+  remoteDeploy: ['hub_remote_deploy'],
+  chatPermission: ['permission_prompt'],
+} as const;
+
+export interface McpToolsetState {
+  /** True when the session belongs to a hub chat (AGENTHUB_CHAT_SESSION_ID is set). */
+  hubChat: boolean;
+  openProjectSources: number;
+  giteaProjects: number;
+  remoteDeployProjects: number;
+}
+
+/**
+ * Names of the tools a session does not need. Every hidden schema is context the model no longer
+ * reads on each turn. Groups stay visible while their integration is in use. Setup tools always
+ * stay: users configure the hub from any chat, Telegram brain sessions included.
+ */
+export function hiddenMcpTools(state: McpToolsetState): string[] {
+  const hidden: string[] = [];
+  if (state.openProjectSources === 0) hidden.push(...MCP_TOOL_GROUPS.tracker);
+  if (state.giteaProjects === 0) hidden.push(...MCP_TOOL_GROUPS.gitea);
+  if (state.remoteDeployProjects === 0) hidden.push(...MCP_TOOL_GROUPS.remoteDeploy);
+  if (!state.hubChat) hidden.push(...MCP_TOOL_GROUPS.chatPermission);
+  return hidden;
+}
+
+export const MCP_READ_ONLY_TOOLS = [
+  'hub_status', 'hub_projects', 'hub_profiles', 'hub_ticket_get', 'hub_ticket_search', 'hub_timesheet_get',
+  'hub_batch', 'hub_tasks', 'hub_task', 'hub_task_log', 'hub_wait', 'hub_git', 'hub_claude_usage', 'hub_savings',
+  'hub_effective_config', 'hub_presets', 'hub_departments', 'hub_integration_discover',
+] as const;
+
+const registeredToolsByServer = new WeakMap<McpServer, Map<string, RegisteredTool>>();
+
 export function createMcpServer(options?: McpServerOptions): McpServer {
   const server = new McpServer({
     name: 'agenthub',
     version: hubVersion(),
   });
+  const registeredTools = new Map<string, RegisteredTool>();
+  registeredToolsByServer.set(server, registeredTools);
+  const registerTool = server.tool.bind(server) as (...args: unknown[]) => RegisteredTool;
+  server.tool = ((...args: unknown[]) => {
+    const tool = registerTool(...args);
+    registeredTools.set(String(args[0]), tool);
+    return tool;
+  }) as typeof server.tool;
 
   const getPort = (): number => {
     if (options?.port) return options.port;
@@ -1855,11 +1901,55 @@ export function createMcpServer(options?: McpServerOptions): McpServer {
     } catch (err: unknown) { return handleError(err); }
   });
 
+  // Read-only tools say so, so a client can run them without asking the user each time.
+  for (const name of MCP_READ_ONLY_TOOLS) {
+    registeredTools.get(name)?.update({ annotations: { readOnlyHint: true, openWorldHint: false } });
+  }
+  registeredTools.get('hub_cancel')?.update({ annotations: { destructiveHint: true, openWorldHint: false } });
+
   return server;
+}
+
+/**
+ * Reads what the hub has turned on and hides the tool groups this session cannot use. Any failure
+ * (daemon down, slow answer) keeps every tool, so a session is never left without a tool it needs.
+ */
+export async function applyAutoToolsets(server: McpServer, options?: McpServerOptions, timeoutMs = 1500): Promise<string[]> {
+  const tools = registeredToolsByServer.get(server);
+  if (!tools) return [];
+  try {
+    const token = options?.token || readExistingToken(options?.tokenPath || getTokenPath());
+    if (!token) return [];
+    const port = options?.port || parseInt(process.env.AGENTHUB_PORT || '7700', 10);
+    const baseUrl = options?.baseUrl || `http://127.0.0.1:${port}`;
+    const get = async <T>(apiPath: string): Promise<T> => {
+      const res = await fetch(`${baseUrl}${apiPath}`, {
+        headers: { Host: `127.0.0.1:${port}`, Authorization: `Bearer ${token}` },
+        signal: AbortSignal.timeout(timeoutMs),
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      return await res.json() as T;
+    };
+    const [sources, projects] = await Promise.all([
+      get<unknown[]>('/api/integrations/openproject/sources'),
+      get<Array<{ settings?: { gitea?: { enabled?: boolean }; remoteDeploy?: { enabled?: boolean } } }>>('/api/projects'),
+    ]);
+    const hidden = hiddenMcpTools({
+      hubChat: Boolean(options?.chatSessionId || process.env.AGENTHUB_CHAT_SESSION_ID),
+      openProjectSources: Array.isArray(sources) ? sources.length : 0,
+      giteaProjects: projects.filter((project) => project.settings?.gitea?.enabled).length,
+      remoteDeployProjects: projects.filter((project) => project.settings?.remoteDeploy?.enabled).length,
+    });
+    for (const name of hidden) tools.get(name)?.disable();
+    return hidden.filter((name) => tools.has(name));
+  } catch {
+    return [];
+  }
 }
 
 export async function runMcpServer(options?: McpServerOptions): Promise<void> {
   const server = createMcpServer(options);
+  await applyAutoToolsets(server, options);
   const transport = new StdioServerTransport();
   await server.connect(transport);
 }
